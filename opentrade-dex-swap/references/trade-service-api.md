@@ -33,13 +33,13 @@ client address (the challenge is bound to it), so the script sends them over one
 | `recipient` | who receives the output (default: `account`) |
 | `slippage` / `slippageBps` | percent (`0.5`) or basis points; default 1%, max 50%; `minOut = expectedOut × (1 − slippage)` is written into the transaction |
 | `deadlineSec` | Router deadline, 30–3600 (default 120) |
-| `input` | stablecoin address for a buy paid in that coin (BSC USDC `0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d`, USD1 `0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d`, USDT `0x55d398326f99059ff775485246999027b3197955`, all 18 decimals; Robinhood USDG `0x5fc5360d0400a0fd4f2af552add042d716f1d168`, 6 decimals) |
+| `input` | stablecoin address for a buy paid in that coin (BSC USDC `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d`, USD1 `0x8d0D000Ee44948FC98c9B98A4FA4921476f08B0d`, USDT `0x55d398326f99059fF775485246999027B3197955`, all 18 decimals; Robinhood USDG `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`, 6 decimals) |
 | `payout` | sells: `native` (default, BNB/ETH) or `quote` (the platform's quote coin) |
 | `tx=0` | skip building the transaction even with `account` |
 
 Response (`QuoteResponse`):
 
-- `token`, `platform` (`fourmeme`, `flap`, `gang`, `genius`, `openfour`, `pools`, … or `unknown`), `status` (`curve` | `graduated` | `unknown`), `quoteToken`, `quoteDecimals`, `side`, `amountIn`, `amountInToken` (`0x000…0` = the native coin), `block`, `ageMs`, `head`.
+- `token`, `platform` (`fourmeme`, `openfour`, `flap`, `genius`, `gang`, `pons`, `doppler`, `poolstrade`, or `unknown`; the ids of the platform reference, `launchpads.py list`), `status` (`curve` | `graduated` | `unknown`), `quoteToken`, `quoteDecimals`, `side`, `amountIn`, `amountInToken` (`0x000…0` = the native coin), `block`, `ageMs`, `head`.
 - `indicative`: `{ amountOut, amountOutToken, amountOutNative?, spent?, fees, source, block, blocked?, route? }` — the price from the curve formula or the pool; `blocked` names why nothing executable exists.
 - `execution` (with `account`): `{ provider: "router" | "direct" | "okx", amountOut, minOut, slippageBps, slippageProtected, route[], feePercent?, priceImpactPercent?, tx, approveTx?, approval: { token, spender, allowance, sufficient }, payoutToken, deadline, note?, error?, simulation?, signer? }`.
 - `submission`: `{ mode: "bundle" | "rpc", providers: [{ id, name, tipTo, endpoints?, method?, headers? }], tip: { suggestedWei, minWei }, maxBlocks }`.
