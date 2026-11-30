@@ -11,7 +11,7 @@ OpenTrade provides **7 specialized skills** covering the full spectrum of blockc
 | # | Skill | Description |
 |---|-------|-------------|
 | 1 | [opentrade-cex](#-opentrade-cex) | CEX spot & futures trading across 5 exchanges, with built-in risk controls |
-| 2 | [opentrade-dex-swap](#-opentrade-dex-swap) | On-chain launchpad & DEX trades on BSC / Robinhood Chain with your own wallet (quote, build, sign, submit, track) |
+| 2 | [opentrade-dex-swap](#-opentrade-dex-swap) | On-chain launchpad & DEX trades on BSC / Robinhood Chain with your own wallet (quote, build, sign, submit, track), with a reference of how every launchpad works and task contracts for automated buys |
 | 3 | [opentrade-market](#-opentrade-market) | Market data (prices, K-line, trades, smart money signals) |
 | 4 | [opentrade-token](#-opentrade-token) | Token information (search, info, holders, trending) |
 | 5 | [opentrade-portfolio](#-opentrade-portfolio) | Wallet / Portfolio (balances, portfolio value, transaction history) |
@@ -136,8 +136,10 @@ Buy and sell launchpad and DEX tokens on **BNB Chain (BSC)** and **Robinhood Cha
 | Sign | With whatever you already use — a Foundry keystore or Ledger / Trezor via `cast mktx`, ethers / viem / eth-account, a KMS |
 | Submit | Signed transactions are checked against the plan, then sent as block-builder bundles (BlockRazor, 48 Club) with a tip, or broadcast |
 | Receipts | Wait for the receipts of up to four transactions |
+| Platform reference | How four.meme, OpenFour, Flap, Genius.fun, Pons V2, Gang, Doppler (long.xyz, Bankr, feelcash), pools.trade and graduated pools work: contracts per chain, buy / sell calls with selectors, events with topic0, who may call, what can be transferred before graduation, what is bound to `tx.origin`. Queried offline with `launchpads.py list / show / contracts / abi / events / rules / selector / address / search` |
+| Automated tasks | One contract per task with one life cycle (one trigger key, one run, an expiry, cancel and refund to the wallet): a prebuilt task for buying through the Router, created through a factory, that covers most meme snipes without code (a known token with a cap and a price floor, or a token named at the trigger), and `TaskBase` as Solidity source for a task written for any other job; what each platform allows a contract to do, and which events can trigger a task |
 
-Runs on `python3` (standard library); registering the skill's own service credential needs `pip install cryptography` unless `NL_TRADE_TOKEN` is set. Exact-amount approvals only; never an unlimited allowance.
+Runs on `python3` (standard library); registering the skill's own service credential needs `pip install cryptography` unless `NL_TRADE_TOKEN` is set. Exact-amount approvals only; never an unlimited allowance. The platform reference needs no network and no credential; every page carries the date it was checked against the chain and says how each fact is known.
 
 ---
 

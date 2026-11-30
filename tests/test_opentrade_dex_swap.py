@@ -206,9 +206,11 @@ class SkillDocumentTests(unittest.TestCase):
         match = re.match(r"^---\r?\n([\s\S]*?)\r?\n---\r?\n", text)
         self.assertIsNotNone(match)
         self.assertIn("name: opentrade-dex-swap", match.group(1))
-        self.assertIn("description:", match.group(1))
+        description = re.search(r'^description: "(.*)"$', match.group(1), re.M)
+        self.assertIsNotNone(description)
+        self.assertLessEqual(len(description.group(1)), 1024, "skill descriptions are capped at 1024 characters")
         self.assertIn('version: "2.0.0"', match.group(1))
-        for fragment in ("opentrade-cex", "opentrade-gateway", "NL_TRADE_TOKEN", "references/trade-service-api.md", "scripts/dex_trade.py quote", "scripts/dex_trade.py build", "scripts/dex_trade.py submit", "scripts/dex_trade.py watch", "--plan", "--signed", "type 0", "private key", "robinhood", "bsc", "revertingTxHashes"):
+        for fragment in ("opentrade-cex", "opentrade-gateway", "NL_TRADE_TOKEN", "references/trade-service-api.md", "references/automation.md", "scripts/launchpads.py rules", "scripts/dex_trade.py quote", "scripts/dex_trade.py build", "scripts/dex_trade.py submit", "scripts/dex_trade.py watch", "--plan", "--signed", "type 0", "private key", "robinhood", "bsc", "revertingTxHashes"):
             self.assertIn(fragment, text, fragment)
         for banned in ("NL_TRADE_PRIVATE_KEY", "--key-file", "trade.sign", "newsliquid-action", "RenderPageActions", "opentrade swap quote", "hot wallet"):
             self.assertNotIn(banned, text, banned)

@@ -1,0 +1,3429 @@
+{
+ "schema": 1,
+ "updated": "2026-12-01",
+ "about": "Launchpad and pool mechanics on BNB Chain and Robinhood Chain as used by the NewsLiquid trade service. Selectors and topics are keccak-256 of the signatures (tests recompute them). basis: service = used daily by the trade service; source = verified source / ABI on the block explorer; docs = official documentation, not exercised by us; fork = proven by a fork test on the given date; own = our own contract, shipped with the skill as source and covered by its tests.",
+ "chains": {
+  "bsc": {
+   "chainId": 56,
+   "name": "BNB Smart Chain",
+   "native": "BNB",
+   "blockTimeMs": 450,
+   "explorer": "https://bscscan.com",
+   "wrappedNative": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+   "dex": {
+    "label": "PancakeSwap",
+    "v2Factory": "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73",
+    "v2FeeBps": 25,
+    "v3Factory": "0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865",
+    "v3QuoterV2": "0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997",
+    "v3FeeTiers": [
+     100,
+     500,
+     2500,
+     10000
+    ]
+   },
+   "stables": [
+    {
+     "symbol": "USDT",
+     "address": "0x55d398326f99059fF775485246999027B3197955",
+     "decimals": 18
+    },
+    {
+     "symbol": "USDC",
+     "address": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+     "decimals": 18
+    },
+    {
+     "symbol": "USD1",
+     "address": "0x8d0D000Ee44948FC98c9B98A4FA4921476f08B0d",
+     "decimals": 18
+    }
+   ],
+   "notes": [
+    "EIP-7702 is live.",
+    "block.number is the chain's own block height."
+   ]
+  },
+  "robinhood": {
+   "chainId": 4663,
+   "name": "Robinhood Chain",
+   "native": "ETH",
+   "blockTimeMs": 101,
+   "explorer": "https://robinscan.io",
+   "wrappedNative": "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
+   "dex": {
+    "label": "Uniswap",
+    "v2Factory": "0x8bcEaA40B9AcdfAedF85AdF4FF01F5Ad6517937f",
+    "v2FeeBps": 30,
+    "v3Factory": "0x1f7d7550B1b028f7571E69A784071F0205FD2EfA",
+    "v3QuoterV2": "0x33e885eD0Ec9bF04EcfB19341582aADCb4c8A9E7",
+    "v3FeeTiers": [
+     100,
+     500,
+     3000,
+     10000
+    ],
+    "v4PoolManager": "0x8366a39CC670B4001A1121B8F6A443A643e40951",
+    "v4Quoter": "0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94",
+    "v4StateView": "0xF3334192D15450CdD385c8B70e03f9A6bD9E673b",
+    "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+    "multicall3": "0xcA11bde05977b3631167028862bE2a173976CA11"
+   },
+   "stables": [
+    {
+     "symbol": "USDG",
+     "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+     "decimals": 6
+    }
+   ],
+   "notes": [
+    "Arbitrum Orbit L2 (ArbOS 61); EIP-7702 is live.",
+    "block.number inside contracts is the parent chain's block number, not this chain's height: never use it for conditions.",
+    "Blocks are about 0.1 s apart; poll by time window, not block by block.",
+    "Many quote assets are stock tokens with a pause switch (paused())."
+   ]
+  }
+ },
+ "router": {
+  "name": "NewsLiquid MemeRouter",
+  "version": 3,
+  "reference": "references/router.md",
+  "summary": "One entry point for curve and pool trades on both chains. Platform logic lives in executors (delegatecall); pay-asset conversion only through pools derived from the allow-listed factories; UUPS proxy owned by the operator.",
+  "addresses": {
+   "bsc": "0x485c5EAA958adb7EC73EEc5eB1C9dfd4E5Cc6a1E",
+   "robinhood": "0xd059c72B3BC0697450E137995Aec118d91007274"
+  },
+  "feeBps": {
+   "bsc": 0,
+   "robinhood": 0,
+   "max": 300,
+   "readWith": "feeBps()",
+   "asOf": "2026-12-01"
+  },
+  "platformIds": {
+   "bsc": {
+    "1": "fourmeme",
+    "2": "flap",
+    "3": "genius",
+    "4": "openfour",
+    "5": "dex"
+   },
+   "robinhood": {
+    "2": "flap",
+    "3": "pons",
+    "5": "dex",
+    "6": "doppler",
+    "7": "pons_graduated",
+    "8": "v4plain"
+   }
+  },
+  "extra": {
+   "fourmeme": "empty = TokenManager2 token; abi.encode(uint256(1)) = X Mode buy; abi.encode(uint256(2)) = TokenManager V1 token; for sells add 0x100 to use the TokenManager2 direct-pay hook (tx.origin must be the holder)",
+   "flap": "empty",
+   "openfour": "empty",
+   "dex": "empty (the route does the swap; SellParams.quote = the token itself, wantBNB = true)",
+   "genius": "abi.encode(address curve): the token's own curve contract, checked against the factory",
+   "pons": "abi.encode(address curve)",
+   "doppler": "empty (pool key read from the initializer)",
+   "pons_graduated": "empty (pool key derived from the factory record)",
+   "v4plain": "abi.encode(uint24 fee, int24 tickSpacing) of the hook-less pool"
+  },
+  "structs": {
+   "Hop": "(uint8 kind, address pool, address tokenIn, address tokenOut, uint24 fee, uint16 inTax, uint16 outTax)  kind 0 = V2 pair, 1 = V3 pool; the pool must be the one the allow-listed factory returns for the pair",
+   "BuyParams": "(uint8 platform, address token, Hop[] route, uint256 minOut, address recipient, uint256 deadline, bytes extra)",
+   "SellParams": "(uint8 platform, address token, address quote, uint256 amountIn, Hop[] route, uint256 minOut, address recipient, uint256 deadline, bool wantBNB, bytes extra)"
+  },
+  "functions": [
+   {
+    "contract": "MemeRouter",
+    "kind": "function",
+    "name": "buy",
+    "signature": "buy((uint8,address,(uint8,address,address,address,uint24,uint16,uint16)[],uint256,address,uint256,bytes))",
+    "selector": "0xf1076357",
+    "mutability": "payable",
+    "inputs": "(uint8,address,(uint8,address,address,address,uint24,uint16,uint16)[],uint256,address,uint256,bytes) p",
+    "outputs": "uint256 out",
+    "note": "Pay native coin (msg.value). route converts wrapped native to the platform's quote asset when the token is not priced in native coin; output is delivered to p.recipient; unspent input is refunded to msg.sender.",
+    "basis": "service"
+   },
+   {
+    "contract": "MemeRouter",
+    "kind": "function",
+    "name": "buyWithToken",
+    "signature": "buyWithToken((uint8,address,(uint8,address,address,address,uint24,uint16,uint16)[],uint256,address,uint256,bytes),address,uint256)",
+    "selector": "0x7ed28015",
+    "mutability": "nonpayable",
+    "inputs": "(uint8,address,(uint8,address,address,address,uint24,uint16,uint16)[],uint256,address,uint256,bytes) p, address tokenIn, uint256 amountIn",
+    "outputs": "uint256 out",
+    "note": "Pay an ERC-20 (stablecoin). Approve the Router for exactly amountIn first.",
+    "basis": "service"
+   },
+   {
+    "contract": "MemeRouter",
+    "kind": "function",
+    "name": "sell",
+    "signature": "sell((uint8,address,address,uint256,(uint8,address,address,address,uint24,uint16,uint16)[],uint256,address,uint256,bool,bytes))",
+    "selector": "0xd0cd6317",
+    "mutability": "nonpayable",
+    "inputs": "(uint8,address,address,uint256,(uint8,address,address,address,uint24,uint16,uint16)[],uint256,address,uint256,bool,bytes) p",
+    "outputs": "uint256 out",
+    "note": "Custody sells pull the token from msg.sender (approve the Router for exactly amountIn); proceeds go to p.recipient.",
+    "basis": "service"
+   },
+   {
+    "contract": "MemeRouter",
+    "kind": "function",
+    "name": "quoteBuy",
+    "signature": "quoteBuy((uint8,address,(uint8,address,address,address,uint24,uint16,uint16)[],uint256,address,uint256,bytes))",
+    "selector": "0xdc20b58a",
+    "mutability": "payable",
+    "inputs": "(uint8,address,(uint8,address,address,address,uint24,uint16,uint16)[],uint256,address,uint256,bytes) p",
+    "note": "eth_call only: runs the same path as buy and always reverts with QuoteResult(out, quoteSpent).",
+    "basis": "service"
+   },
+   {
+    "contract": "MemeRouter",
+    "kind": "function",
+    "name": "quoteSell",
+    "signature": "quoteSell((uint8,address,address,uint256,(uint8,address,address,address,uint24,uint16,uint16)[],uint256,address,uint256,bool,bytes))",
+    "selector": "0x60828d56",
+    "mutability": "nonpayable",
+    "inputs": "(uint8,address,address,uint256,(uint8,address,address,address,uint24,uint16,uint16)[],uint256,address,uint256,bool,bytes) p",
+    "note": "eth_call only: reverts with QuoteResult(out, amountIn). Needs the caller to hold and have approved the tokens.",
+    "basis": "service"
+   },
+   {
+    "contract": "MemeRouter",
+    "kind": "function",
+    "name": "executors",
+    "signature": "executors(uint8)",
+    "selector": "0x24974801",
+    "mutability": "view",
+    "inputs": "uint8 platform",
+    "outputs": "address",
+    "note": "Executor contract for a platform id; zero = platform not available on this chain.",
+    "basis": "service"
+   },
+   {
+    "contract": "MemeRouter",
+    "kind": "function",
+    "name": "feeBps",
+    "signature": "feeBps()",
+    "selector": "0x24a9d853",
+    "mutability": "view",
+    "inputs": "",
+    "outputs": "uint16",
+    "note": "Router fee in basis points, taken from the input on buys and from the proceeds on sells.",
+    "basis": "service"
+   },
+   {
+    "contract": "MemeRouter",
+    "kind": "function",
+    "name": "paused",
+    "signature": "paused(uint8)",
+    "selector": "0x5ac86ab7",
+    "mutability": "view",
+    "inputs": "uint8 platform",
+    "outputs": "bool",
+    "note": "True when the operator paused a platform.",
+    "basis": "service"
+   }
+  ],
+  "events": [
+   {
+    "contract": "MemeRouter",
+    "kind": "event",
+    "name": "Bought",
+    "signature": "Bought(uint8,address,address,address,address,uint256,uint256,uint256)",
+    "topic0": "0x29363b69126c8236a2ddb33c238d947cfa2bd0b55d928a996ccba123d2c9f28f",
+    "inputs": "uint8 indexed platform, address indexed token, address quote, address indexed buyer, address recipient, uint256 bnbIn, uint256 quoteSpent, uint256 out",
+    "note": "buyer = msg.sender of the Router call (the task contract when one is used).",
+    "basis": "service"
+   },
+   {
+    "contract": "MemeRouter",
+    "kind": "event",
+    "name": "BoughtWithToken",
+    "signature": "BoughtWithToken(uint8,address,address,address,address,address,uint256,uint256,uint256)",
+    "topic0": "0x3b848954b26818c3d70694feb713d7bfb51d95d253643362b6e890ad6ee0a2e5",
+    "inputs": "uint8 indexed platform, address indexed token, address tokenIn, address quote, address indexed buyer, address recipient, uint256 amountIn, uint256 quoteSpent, uint256 out",
+    "note": "ERC-20 input buy.",
+    "basis": "service"
+   },
+   {
+    "contract": "MemeRouter",
+    "kind": "event",
+    "name": "Sold",
+    "signature": "Sold(uint8,address,address,address,address,uint256,uint256,bool)",
+    "topic0": "0xf20cad7970060845635c96cdde7863040d57765d88127da49fa4d2b401e51d0c",
+    "inputs": "uint8 indexed platform, address indexed token, address quote, address indexed seller, address recipient, uint256 tokensIn, uint256 out, bool asBNB",
+    "note": "out is what the recipient received.",
+    "basis": "service"
+   }
+  ],
+  "errors": [
+   "Expired()",
+   "PlatformPaused()",
+   "NoExecutor()",
+   "BadRoute()",
+   "Slippage(uint256 out, uint256 minOut)",
+   "ExecFailed(bytes reason)",
+   "QuoteResult(uint256 out, uint256 spent)",
+   "NoProceeds()",
+   "FeeAssetNotAllowed(address token)"
+  ],
+  "errorSelectors": {
+   "Expired()": "0x203d82d8",
+   "PlatformPaused()": "0x40a3745b",
+   "NoExecutor()": "0x9ccbbcd5",
+   "BadRoute()": "0xc4c321d1",
+   "Slippage(uint256 out, uint256 minOut)": "0x2746152a",
+   "ExecFailed(bytes reason)": "0x1cbc47b5",
+   "QuoteResult(uint256 out, uint256 spent)": "0xc5590f44",
+   "NoProceeds()": "0xc4d8fa87",
+   "FeeAssetNotAllowed(address token)": "0xe68aedcb"
+  }
+ },
+ "tasks": {
+  "reference": "references/automation.md",
+  "summary": "One contract per automated task, all with the same life cycle (who may trigger, once, until when, how assets return to the wallet). Buying a meme token through the MemeRouter is prebuilt: RouterBuyTask is deployed once per chain as its own factory and covers most snipes without any code. Every other task is written for its job on top of TaskBase and deployed by the wallet it serves.",
+  "compiler": {
+   "pragma": "^0.8.26",
+   "testedWith": "solc 0.8.26 and 0.8.30; with and without the optimizer and via-IR"
+  },
+  "sources": [
+   {
+    "file": "contracts/TaskBase.sol",
+    "what": "The life cycle every task shares (TaskLifecycle) and the base of a task written for one job (TaskBase). Self-contained: no imports.",
+    "sha256": "f26d1659e8938e859a8e4d3f21fbd7ea29c4f797f7ae99c3b1ac9735ee56ab64",
+    "lines": 360
+   },
+   {
+    "file": "contracts/RouterBuy.sol",
+    "what": "The part of the MemeRouter a buying task needs, and RouterBuyArgs: how an executor hands a Router buy to a task.",
+    "sha256": "6b664e27586690ef71db24358c30da61a1fa4a6045d5fa92c8f64aa292e83f12",
+    "lines": 48
+   },
+   {
+    "file": "contracts/RouterBuyTask.sol",
+    "what": "The prebuilt task: one buy through the MemeRouter. Deployed once per chain as its own factory.",
+    "sha256": "2f22a0dc4feba31c6fd201ea4a581c7c259f5e18471ff39f4b9239f12cec864f",
+    "lines": 151
+   },
+   {
+    "file": "contracts/examples/FlapNewQuoteSnipeTask.sol",
+    "what": "Example of a task written for one job: buy a Flap token priced in a quote token that was not known when the task was written.",
+    "sha256": "c33fc2b67ddad8cfb6bcf5966e8b0729714bc2371b1b067a949789447352c93e",
+    "lines": 89
+   },
+   {
+    "file": "contracts/examples/FourMemeBuyAtLaunchTask.sol",
+    "what": "Example of a task written for one job: one fixed call to four.meme once the token's launch time is reached.",
+    "sha256": "eb4ca8958d87e02756ecc57463b0d7eb16c1c18e60d0a9b4f14ad87638fac6dd",
+    "lines": 60
+   }
+  ],
+  "statusEnum": {
+   "0": "None",
+   "1": "Pending",
+   "2": "Executed",
+   "3": "Cancelled",
+   "4": "Expired"
+  },
+  "maxLifetimeSeconds": 2592000,
+  "maxTrackedTokens": 16,
+  "guarantees": [
+   "execute runs only for the executor, only while the task is Pending and not past its expiry, and only once: a successful run closes the task, a reverted run changes nothing",
+   "cancel (owner, any time) and expire (anyone, after the expiry) close the task first and then return the native coin and every tracked ERC-20 to the owner; a transfer that fails never keeps a task open",
+   "_pull (spending from an allowance the owner granted to the task) works only while _run is executing, so an approval the owner forgot to revoke is inert once the task is closed",
+   "allowances the task gave out through _approve during the run are reset when the run ends",
+   "no admin and no upgrade; owner, executor and expiry are set once, when the task starts, and the life-cycle state is private, so the task's own code cannot write it"
+  ],
+  "base": {
+   "functions": [
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "execute",
+     "signature": "execute(bytes)",
+     "selector": "0x09c5eabe",
+     "mutability": "nonpayable",
+     "inputs": "bytes args",
+     "note": "Executor only, once, while Pending and not past the expiry. Checks the task's condition, runs its action, then returns what is left to the owner. args are passed to the task's hooks (empty when the task takes none).",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "cancel",
+     "signature": "cancel()",
+     "selector": "0xea8a1af0",
+     "mutability": "nonpayable",
+     "inputs": "",
+     "note": "Owner only, while Pending: marks the task Cancelled first, then returns native coin and tracked tokens to the owner.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "expire",
+     "signature": "expire()",
+     "selector": "0x79599f96",
+     "mutability": "nonpayable",
+     "inputs": "",
+     "note": "Anyone, after the expiry: closes the task and returns native coin and tracked tokens to the owner.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "sweep",
+     "signature": "sweep(address)",
+     "selector": "0x01681a62",
+     "mutability": "nonpayable",
+     "inputs": "address token",
+     "outputs": "uint256 amount",
+     "note": "Send the task's whole balance of an ERC-20 (the zero address = native coin) to the owner. Owner at any time; anyone once the task is closed.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "ownerCall",
+     "signature": "ownerCall(address,uint256,bytes)",
+     "selector": "0x3b273d7b",
+     "mutability": "payable",
+     "inputs": "address target, uint256 value, bytes data",
+     "outputs": "bytes ret",
+     "note": "Owner only: any call made as the task contract, for whatever a run left bound to its address (a later claim, an NFT). The executor cannot use it.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "ready",
+     "signature": "ready(bytes)",
+     "selector": "0x9eb59ce8",
+     "mutability": "view",
+     "inputs": "bytes args",
+     "outputs": "bool",
+     "note": "Whether execute(args) would pass the life-cycle checks and the task's condition now. Poll with eth_call.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "info",
+     "signature": "info()",
+     "selector": "0x370158ea",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "address owner, address executor, uint64 expiry, uint8 status, uint256 nativeBalance",
+     "note": "owner, executor, expiry, status and native balance in one call.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "status",
+     "signature": "status()",
+     "selector": "0x200d2ed2",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint8",
+     "note": "1 Pending, 2 Executed, 3 Cancelled, 4 Expired; 0 = never started (the RouterBuyTask template itself).",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "tokens",
+     "signature": "tokens()",
+     "selector": "0x9d63848a",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "address[]",
+     "note": "The ERC-20 tokens returned to the owner when the task closes.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "owner",
+     "signature": "owner()",
+     "selector": "0x8da5cb5b",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "address",
+     "note": "The wallet the task belongs to; the only address assets return to.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "executor",
+     "signature": "executor()",
+     "selector": "0xc34c08e5",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "address",
+     "note": "The only address that may call execute.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "expiry",
+     "signature": "expiry()",
+     "selector": "0xe184c9be",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint64",
+     "note": "Unix time after which the task can no longer run.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "MAX_LIFETIME",
+     "signature": "MAX_LIFETIME()",
+     "selector": "0x2ba2a665",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "30 days: the longest time between the start of a task and its expiry.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "MAX_TRACKED",
+     "signature": "MAX_TRACKED()",
+     "selector": "0xa1eee455",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "16: the most ERC-20 tokens one task may track.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "onERC721Received",
+     "signature": "onERC721Received(address,address,uint256,bytes)",
+     "selector": "0x150b7a02",
+     "mutability": "pure",
+     "inputs": "address, address, uint256, bytes",
+     "outputs": "bytes4",
+     "note": "Lets a call mint an ERC-721 to the task.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "onERC1155Received",
+     "signature": "onERC1155Received(address,address,uint256,uint256,bytes)",
+     "selector": "0xf23a6e61",
+     "mutability": "pure",
+     "inputs": "address, address, uint256, uint256, bytes",
+     "outputs": "bytes4",
+     "note": "Lets a call mint an ERC-1155 to the task.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "onERC1155BatchReceived",
+     "signature": "onERC1155BatchReceived(address,address,uint256[],uint256[],bytes)",
+     "selector": "0xbc197c81",
+     "mutability": "pure",
+     "inputs": "address, address, uint256[], uint256[], bytes",
+     "outputs": "bytes4",
+     "note": "The same for a batch.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "function",
+     "name": "supportsInterface",
+     "signature": "supportsInterface(bytes4)",
+     "selector": "0x01ffc9a7",
+     "mutability": "pure",
+     "inputs": "bytes4 id",
+     "outputs": "bool",
+     "note": "ERC-165 for the two receiver interfaces.",
+     "basis": "own"
+    }
+   ],
+   "events": [
+    {
+     "contract": "TaskLifecycle",
+     "kind": "event",
+     "name": "TaskCreated",
+     "signature": "TaskCreated(address,address,uint64)",
+     "topic0": "0xededed40f4a11b1a9741615f9ae9b59f9744598b8e17d1a3ebaef42305d473a0",
+     "inputs": "address indexed owner, address indexed executor, uint64 expiry",
+     "note": "Emitted by every task when it starts. Filter by the executor topic to find tasks that name a trigger key.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "event",
+     "name": "Executed",
+     "signature": "Executed()",
+     "topic0": "0x68f46c45a243a0e9065a97649faf9a5afe1692f2679e650c2f853b9cd734cc0e",
+     "inputs": "",
+     "note": "The run succeeded; the task is closed.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "event",
+     "name": "Cancelled",
+     "signature": "Cancelled()",
+     "topic0": "0x63b958841f79ab97cb5456da181454b9932c0e15a3b17f1cbd27e2a8bc610437",
+     "inputs": "",
+     "note": "",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "event",
+     "name": "Expired",
+     "signature": "Expired()",
+     "topic0": "0x203d82d8d99f63bfecc8335216735e0271df4249ea752b030f9ab305b94e5afe",
+     "inputs": "",
+     "note": "",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "event",
+     "name": "Returned",
+     "signature": "Returned(address,uint256,bool)",
+     "topic0": "0x2c23bbeea38bfd25926644b6e826c3f51bfcfcfcc0b5154bd97c7acd3b47750d",
+     "inputs": "address indexed token, uint256 amount, bool delivered",
+     "note": "An asset left for the owner when the task closed (zero address = native coin). delivered = false: the transfer failed and the asset is still in the task, for sweep.",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "event",
+     "name": "Swept",
+     "signature": "Swept(address,uint256)",
+     "topic0": "0xc36b5179cb9c303b200074996eab2b3473eac370fdd7eba3bec636fe35109696",
+     "inputs": "address indexed token, uint256 amount",
+     "note": "",
+     "basis": "own"
+    },
+    {
+     "contract": "TaskLifecycle",
+     "kind": "event",
+     "name": "OwnerCall",
+     "signature": "OwnerCall(address,uint256,bytes4)",
+     "topic0": "0x4bb8a35801a0a50f2792ed7509fc21d3595d6018898f2c758fc0286556577161",
+     "inputs": "address indexed target, uint256 value, bytes4 selector",
+     "note": "The owner used ownerCall.",
+     "basis": "own"
+    }
+   ],
+   "errors": [
+    "NotOwner()",
+    "NotExecutor()",
+    "NotStarted()",
+    "AlreadyStarted()",
+    "NotPending()",
+    "NotReady()",
+    "NotRunning()",
+    "TaskExpired()",
+    "NotExpiredYet()",
+    "Reentrancy()",
+    "BadOwner()",
+    "BadExecutor()",
+    "BadExpiry()",
+    "BadToken()",
+    "BadTarget()",
+    "NoCode()",
+    "CallFailed()",
+    "TransferFailed()"
+   ],
+   "hooks": [
+    {
+     "declaration": "function _condition(bytes calldata args) internal view virtual returns (bool)",
+     "note": "The on-chain condition for running, checked before _run. Optional: the default is no condition, the timing is the executor's."
+    },
+    {
+     "declaration": "function _run(bytes calldata args) internal virtual",
+     "note": "What the task does, once. Revert to refuse: a reverted run leaves the task Pending. Everything in args was chosen by the executor: check whatever must not be left to it."
+    }
+   ],
+   "tools": [
+    {
+     "declaration": "_track(address token)",
+     "note": "Whatever the task holds of this ERC-20 goes back to the owner when the task closes. Call it in the constructor for tokens known in advance, or in _run for a token named at run time."
+    },
+    {
+     "declaration": "_pull(address token, uint256 amount)",
+     "note": "Take amount from the owner's allowance to the task. Only inside _run. The budget stays in the wallet until the trigger."
+    },
+    {
+     "declaration": "_approve(address token, address spender, uint256 amount)",
+     "note": "Approve a spender for exactly amount. Only inside _run; reset to zero when the run ends."
+    },
+    {
+     "declaration": "_call(address target, uint256 value, bytes memory data) returns (bytes memory)",
+     "note": "A call to a contract whose interface is not declared in the task. Reverts with the target's own error and refuses an address without code. Only inside _run."
+    }
+   ]
+  },
+  "prebuilt": {
+   "RouterBuyTask": {
+    "file": "contracts/RouterBuyTask.sol",
+    "task": "Buy a meme token once through the MemeRouter with the task's own deposit; the tokens go straight to the owner's wallet.",
+    "addresses": {
+     "bsc": "0xBAf9f5342Bc6Fabfe375706AEB6f1e4F1e678EC3",
+     "robinhood": "0x2b877D187c00dc72287E5F9Cc4332D28Aff800A1"
+    },
+    "deployment": {
+     "status": "deployed",
+     "asOf": "2026-12-01",
+     "transactions": {
+      "bsc": "0x48dd56d01b603f75e3fe9ffb9d9d51ede57a8a75438e02db2937c4ebb5ca2c51",
+      "robinhood": "0xdcadf20cc4ba0d168b1c7a52736950afad742b7fd720ddcec13c0a4a95281bcd"
+     },
+     "blocks": {
+      "bsc": 136666842,
+      "robinhood": 126749616
+     },
+     "runtimeCodeHash": {
+      "bsc": "0x99be9eaf8485c917dff34c06b5066f3a8dae6b9a535525bed53d54e08e82470f",
+      "robinhood": "0x5f496fa89b319d61a3efdfa7235fbb5ff2f040b83f8b6a0fa9fa46d0eb45373f"
+     },
+     "build": "solc 0.8.26, optimizer 800 runs, via-IR, EVM version cancun",
+     "verifiedSource": {
+      "bsc": "https://bscscan.com/address/0xBAf9f5342Bc6Fabfe375706AEB6f1e4F1e678EC3#code",
+      "robinhood": "https://robinhoodchain.blockscout.com/address/0x2b877D187c00dc72287E5F9Cc4332D28Aff800A1?tab=contract"
+     },
+     "deployedThrough": "the deterministic deployment proxy (CREATE2), salt keccak256(\"6551 RouterBuyTask v1\")",
+     "note": "One template per chain, bound to that chain's MemeRouter. No owner, no upgrade. Each was checked after deployment by running every platform buy through it on a fork."
+    },
+    "terms": "(address token, uint16 platform, uint256 maxSpend, uint256 minOutPerNative)",
+    "termFields": [
+     {
+      "name": "token",
+      "meaning": "the token to buy; the zero address lets the executor name it at the trigger (a snipe of a token that does not exist yet)"
+     },
+     {
+      "name": "platform",
+      "meaning": "the Router platform id that must be used (the Router page lists them); 65535 = any"
+     },
+     {
+      "name": "maxSpend",
+      "meaning": "most native coin, in wei, the buy may spend; must not be zero"
+     },
+     {
+      "name": "minOutPerNative",
+      "meaning": "price floor: raw token units the owner must receive per 1e18 wei actually spent; 0 = none"
+     }
+    ],
+    "args": "uint256 value as one 32-byte word, followed by the Router's buy calldata",
+    "checks": [
+     "the recipient in the Router parameters is the owner",
+     "the token and the platform match the terms, where the terms name them",
+     "the amount to spend is at most maxSpend and at most the task's balance",
+     "after the buy the owner's own balance of the token has grown by at least the minOut in the parameters, and by at least minOutPerNative for every 1e18 wei actually spent where the terms set that floor",
+     "one successful buy closes the task; the unspent deposit, and any dust of the route's quote token the Router hands back, go to the owner in the same transaction"
+    ],
+    "leftToExecutor": "the moment, the route and the slippage above the floor; the token as well when the terms leave it open",
+    "covers": [
+     "a known token, with a spending cap and a price floor",
+     "a token named at the trigger, on one platform or on any",
+     "every platform the Router serves (the table \"What each platform allows\")"
+    ],
+    "notCovered": [
+     "a condition checked on-chain (a time, a state of another contract)",
+     "a check on the token itself (its quote token, its creator)",
+     "a budget in an ERC-20, a sell, a call that is not a Router buy"
+    ],
+    "functions": [
+     {
+      "contract": "RouterBuyTask",
+      "kind": "function",
+      "name": "create",
+      "signature": "create(address,uint64,(address,uint16,uint256,uint256),bytes32)",
+      "selector": "0x9ec499ce",
+      "mutability": "payable",
+      "inputs": "address executor, uint64 expiry, (address,uint16,uint256,uint256) terms, bytes32 salt",
+      "outputs": "address task",
+      "note": "Call on the template. The caller is the owner; the value sent is the deposit. Emits Created (template) and TaskCreated (task).",
+      "basis": "own"
+     },
+     {
+      "contract": "RouterBuyTask",
+      "kind": "function",
+      "name": "predict",
+      "signature": "predict(address,address,uint64,(address,uint16,uint256,uint256),bytes32)",
+      "selector": "0xdcd1e5f0",
+      "mutability": "view",
+      "inputs": "address owner, address executor, uint64 expiry, (address,uint16,uint256,uint256) terms, bytes32 salt",
+      "outputs": "address",
+      "note": "The address create will give for these arguments.",
+      "basis": "own"
+     },
+     {
+      "contract": "RouterBuyTask",
+      "kind": "function",
+      "name": "terms",
+      "signature": "terms()",
+      "selector": "0xd5025625",
+      "mutability": "view",
+      "inputs": "",
+      "outputs": "(address,uint16,uint256,uint256)",
+      "note": "The terms of a task.",
+      "basis": "own"
+     },
+     {
+      "contract": "RouterBuyTask",
+      "kind": "function",
+      "name": "ROUTER",
+      "signature": "ROUTER()",
+      "selector": "0x32fe7b26",
+      "mutability": "view",
+      "inputs": "",
+      "outputs": "address",
+      "note": "The MemeRouter the template buys through; compare it with the Router address of the chain.",
+      "basis": "own"
+     },
+     {
+      "contract": "RouterBuyTask",
+      "kind": "function",
+      "name": "TEMPLATE",
+      "signature": "TEMPLATE()",
+      "selector": "0x8bfd9174",
+      "mutability": "view",
+      "inputs": "",
+      "outputs": "address",
+      "note": "The template a task is a proxy of.",
+      "basis": "own"
+     },
+     {
+      "contract": "RouterBuyTask",
+      "kind": "function",
+      "name": "ANY_PLATFORM",
+      "signature": "ANY_PLATFORM()",
+      "selector": "0x3e6c813f",
+      "mutability": "view",
+      "inputs": "",
+      "outputs": "uint16",
+      "note": "65535.",
+      "basis": "own"
+     },
+     {
+      "contract": "RouterBuyTask",
+      "kind": "function",
+      "name": "initialize",
+      "signature": "initialize(address,address,uint64,(address,uint16,uint256,uint256))",
+      "selector": "0x8a0dc745",
+      "mutability": "nonpayable",
+      "inputs": "address owner, address executor, uint64 expiry, (address,uint16,uint256,uint256) terms",
+      "note": "Starts a new task. Only the template can call it, inside create.",
+      "basis": "own"
+     }
+    ],
+    "events": [
+     {
+      "contract": "RouterBuyTask",
+      "kind": "event",
+      "name": "Created",
+      "signature": "Created(address,address,address,uint64,uint256,bytes32,(address,uint16,uint256,uint256))",
+      "topic0": "0x7cfa84c44f4324a198367a80366e660a0ddabba914acad53648057dcde67a2b3",
+      "inputs": "address indexed task, address indexed owner, address indexed executor, uint64 expiry, uint256 deposit, bytes32 salt, (address,uint16,uint256,uint256) terms",
+      "note": "Emitted by the template for every task it creates.",
+      "basis": "own"
+     },
+     {
+      "contract": "RouterBuyTask",
+      "kind": "event",
+      "name": "Bought",
+      "signature": "Bought(address,uint8,uint256,uint256)",
+      "topic0": "0x75b8591cfb53e259c435a1aef466e831c84e79081e6b1e5ec16ea37a78ed399c",
+      "inputs": "address indexed token, uint8 platform, uint256 spent, uint256 received",
+      "note": "Emitted by the task when its buy went through.",
+      "basis": "own"
+     }
+    ],
+    "errors": [
+     "BadRouter()",
+     "BadTerms()",
+     "OnlyTemplate()",
+     "AlreadyExists()",
+     "CreateFailed()",
+     "WrongRecipient()",
+     "WrongToken()",
+     "WrongPlatform()",
+     "BadValue()",
+     "NothingReceived()",
+     "PriceFloor(uint256 received, uint256 required)",
+     "NotARouterBuy()"
+    ],
+    "proxyRuntimeCode": "0x363d3d373d3d3d363d73<template address>5af43d82803e903d91602b57fd5bf3",
+    "measured": {
+     "createGas": "about 170,000 gas",
+     "templateBytes": 8445,
+     "asOf": "2026-12-01"
+    },
+    "verified": "2026-12-01 forks of both chains, through the deployed templates and the live Routers: four.meme (legacy restricted token, FourToken clone, X Mode, BEP-20-quoted token through a route), OpenFour, Flap (native quote on both chains, quote with Portal swap, token left open and paid through a route), Genius, graduated PancakeSwap pool, Pons, Doppler, pools.trade"
+   }
+  },
+  "examples": {
+   "FlapNewQuoteSnipeTask": {
+    "file": "contracts/examples/FlapNewQuoteSnipeTask.sol",
+    "task": "When Flap starts launching tokens against a quote token that is not known today, buy one such token, once, for at most MAX_SPEND.",
+    "constructor": "(address executor, uint64 expiry, address router, address portal, address[] knownQuotes, uint256 maxSpend)",
+    "args": "the same as RouterBuyTask: uint256 value, then the Router's buy calldata",
+    "checks": [
+     "the recipient in the Router parameters is the owner, and at most MAX_SPEND is sent",
+     "the Portal reports the token as tradable on its curve (status 1)",
+     "the token's quote asset is an ERC-20 that is not on the knownQuotes list fixed at deployment",
+     "the owner's own balance of that token must grow"
+    ],
+    "leftToExecutor": "which of the tokens that pass these checks (being the first one cannot be verified on-chain), the moment and the price",
+    "errors": [
+     "WrongRecipient()",
+     "BadValue()",
+     "NotTradable(uint8 status)",
+     "QuoteNotNew(address quote)",
+     "NothingReceived()"
+    ],
+    "verified": "2026-12-01 BNB Chain fork against the live Router and Portal: a token whose quote token has no Portal swap, paid through a Router route; refused when its quote token is on the known list"
+   },
+   "FourMemeBuyAtLaunchTask": {
+    "file": "contracts/examples/FourMemeBuyAtLaunchTask.sol",
+    "task": "Buy a four.meme token with a fixed amount as soon as its launch time is reached: \"when a contract's state says so, send it one specific call\".",
+    "constructor": "(address executor, uint64 expiry, address manager, address token, uint256 funds, uint256 minAmount)",
+    "args": "none (pass empty bytes)",
+    "checks": [
+     "the condition reads launchTime from TokenManager2 and holds once it is non-zero and reached",
+     "the call is written out in the contract: buyTokenAMAP(token, owner, funds, minAmount) with every value fixed at deployment; the tokens go straight to the owner"
+    ],
+    "leftToExecutor": "nothing but the moment, and the moment is checked on-chain",
+    "errors": [],
+    "verified": "2026-12-01 BNB Chain fork against the live TokenManager2"
+   }
+  },
+  "measured": {
+   "deploymentGas": "about 1.1 to 1.4 million gas for the tasks in our test suite, compiled with the optimizer (most of the code is the life cycle); without the optimizer the code is about twice as large",
+   "asOf": "2026-12-01"
+  },
+  "errorSelectors": {
+   "NotOwner()": "0x30cd7471",
+   "NotExecutor()": "0xc32d1d76",
+   "NotStarted()": "0x6f312cbd",
+   "AlreadyStarted()": "0x1fbde445",
+   "NotPending()": "0x7dc6505a",
+   "NotReady()": "0x9488aaa6",
+   "NotRunning()": "0x03b5e413",
+   "TaskExpired()": "0xc0343103",
+   "NotExpiredYet()": "0xa8058ea9",
+   "Reentrancy()": "0xab143c06",
+   "BadOwner()": "0x73cb018f",
+   "BadExecutor()": "0x06c6dbbf",
+   "BadExpiry()": "0xf4ad9a1f",
+   "BadToken()": "0x7401d931",
+   "BadTarget()": "0x13496fda",
+   "NoCode()": "0xf046a714",
+   "CallFailed()": "0x3204506f",
+   "TransferFailed()": "0x90b8ec18",
+   "BadRouter()": "0x26376987",
+   "BadTerms()": "0x8dc59921",
+   "OnlyTemplate()": "0xfee9ef8a",
+   "AlreadyExists()": "0x23369fa6",
+   "CreateFailed()": "0x7e16b8cd",
+   "WrongRecipient()": "0x92eee703",
+   "WrongToken()": "0xa0f3feea",
+   "WrongPlatform()": "0x45702168",
+   "BadValue()": "0x0bba69fb",
+   "NothingReceived()": "0xb5c74a27",
+   "PriceFloor(uint256 received, uint256 required)": "0x3a643e6e",
+   "NotARouterBuy()": "0x8b6bd7eb",
+   "NotTradable(uint8 status)": "0x6bf0df27",
+   "QuoteNotNew(address quote)": "0xe7c53fbc"
+  }
+ },
+ "platforms": {
+  "fourmeme": {
+   "name": "four.meme",
+   "chains": [
+    "bsc"
+   ],
+   "reference": "references/fourmeme.md",
+   "summary": "Bonding curve inside one shared TokenManager2; priced in BNB or a BEP-20; graduates to a PancakeSwap V2 pair. Variants: classic token, tax tokens, X Mode, anti-sniper fee mode, legacy TokenManager V1.",
+   "automation": {
+    "routerPlatformId": {
+     "bsc": 1
+    },
+    "taskBuy": "yes",
+    "contractCaller": "allowed",
+    "buyRecipient": "parameter: TokenManager sends the tokens straight to `to`",
+    "curveTransfers": "depends on the token contract, and _mode() reads 1 for all of them before graduation: (a) legacy Token (a full contract: 2.9 KB or 3.8 KB of code in the ones we met): every transfer reverts with \"Token: Transfer is restricted\"; (b) FourToken clones (45-byte EIP-1167 proxy, new classic tokens): wallet and contract transfers work, only transfers from or to a flagged pool address are blocked; (c) TaxToken9: transfers work. Simulate a transfer or check the code size; never infer from _mode().",
+    "txOrigin": [
+     "sellToken with a `from` argument (the router hook) requires tx.origin == from",
+     "in the creation block third-party buys of X Mode and anti-sniper tokens revert"
+    ],
+    "contractHolderSell": "sellToken(address,uint256,uint256) goes by msg.sender: a contract that holds the tokens can sell them after approving TokenManager2",
+    "verified": [
+     "2026-12-01 task contracts on a BSC fork against the live Router: legacy restricted token, FourToken clone, TaxToken9, X Mode, BEP-20-quoted token through a route",
+     "2026-12-01 a task contract calling TokenManager2 directly: buyTokenAMAP(token, owner, …) gated on launchTime",
+     "2026-11-30 transfer matrix for restricted and transferable tokens",
+     "2026-11-29 relayed origin: Router buys fine, hook sells fail, direct sellToken works"
+    ]
+   },
+   "contracts": [
+    {
+     "chain": "bsc",
+     "name": "TokenManager2",
+     "address": "0x5c952063c7fc8610FFDB798152D69F0B9550762b",
+     "role": "Curve core for every token created since 2024-09: create, buy, sell, state.",
+     "proxy": true
+    },
+    {
+     "chain": "bsc",
+     "name": "TokenManager",
+     "address": "0xEC4549caDcE5DA21Df6E6422d448034B5233bFbC",
+     "role": "Legacy core for tokens created before 2024-09-05: trade only, BNB only."
+    },
+    {
+     "chain": "bsc",
+     "name": "TokenManagerHelper3",
+     "address": "0xF251F83e40a78868FcfA3FA4599Dad6494E46034",
+     "role": "Read helper: which manager and version a token uses, estimates, BNB entry for BEP-20-quoted tokens.",
+     "proxy": true
+    },
+    {
+     "chain": "bsc",
+     "name": "FourToken implementation",
+     "address": "0x46862924E2A229170ebd065e24A0Da72aF58a986",
+     "role": "Clone target of new classic tokens (verified source: FourToken.sol, Token3.sol)."
+    }
+   ],
+   "functions": [
+    {
+     "contract": "TokenManager2",
+     "kind": "function",
+     "name": "buyTokenAMAP",
+     "signature": "buyTokenAMAP(address,address,uint256,uint256)",
+     "selector": "0x7f79f6df",
+     "mutability": "payable",
+     "inputs": "address token, address to, uint256 funds, uint256 minAmount",
+     "note": "Spend `funds` of the quote asset; tokens go to `to`. BNB quote: msg.value = funds. BEP-20 quote: approve TokenManager2, msg.value = 0.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "function",
+     "name": "buyTokenAMAP",
+     "signature": "buyTokenAMAP(address,uint256,uint256)",
+     "selector": "0x87f27655",
+     "mutability": "payable",
+     "inputs": "address token, uint256 funds, uint256 minAmount",
+     "note": "Same, tokens to msg.sender.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "function",
+     "name": "buyTokenAMAP",
+     "signature": "buyTokenAMAP(uint256,address,uint256,uint256)",
+     "selector": "0xedf9e251",
+     "mutability": "payable",
+     "inputs": "uint256 origin, address token, uint256 funds, uint256 minAmount",
+     "note": "Same with an origin tag (0); tokens to msg.sender.",
+     "basis": "source"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "function",
+     "name": "buyToken",
+     "signature": "buyToken(address,address,uint256,uint256)",
+     "selector": "0x7d17ff3d",
+     "mutability": "payable",
+     "inputs": "address token, address to, uint256 amount, uint256 maxFunds",
+     "note": "Buy an exact token amount (multiple of 1e9) for at most maxFunds.",
+     "basis": "docs"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "function",
+     "name": "buyToken",
+     "signature": "buyToken(bytes,uint256,bytes)",
+     "selector": "0x02ff2dcc",
+     "mutability": "payable",
+     "inputs": "bytes args, uint256 flag, bytes signature",
+     "note": "X Mode tokens only accept this entry: args = abi.encode(uint256 origin, address token, address to, uint256 amount, uint256 maxFunds, uint256 funds, uint256 minAmount) with origin 0 and amount/maxFunds 0 for a spend-funds buy; flag 0; signature empty.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "function",
+     "name": "sellToken",
+     "signature": "sellToken(address,uint256)",
+     "selector": "0xf464e7db",
+     "mutability": "nonpayable",
+     "inputs": "address token, uint256 amount",
+     "note": "Sell from msg.sender (approve TokenManager2); proceeds in the quote asset to msg.sender. No slippage argument.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "function",
+     "name": "sellToken",
+     "signature": "sellToken(address,uint256,uint256)",
+     "selector": "0x3e11741f",
+     "mutability": "nonpayable",
+     "inputs": "address token, uint256 amount, uint256 minFunds",
+     "note": "Same with minFunds, compared with the gross curve amount before fee and tax.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "function",
+     "name": "sellToken",
+     "signature": "sellToken(uint256,address,address,uint256,uint256,uint256,address)",
+     "selector": "0xe63aaf36",
+     "mutability": "nonpayable",
+     "inputs": "uint256 origin, address token, address from, uint256 amount, uint256 minFunds, uint256 feeRate, address feeRecipient",
+     "note": "Router hook: pulls from `from` (who approved TokenManager2) and pays `from`; requires tx.origin == from; feeRate (100 = 1%, max 500) of the proceeds goes to feeRecipient.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "function",
+     "name": "sellToken",
+     "signature": "sellToken(uint256,address,uint256,uint256,uint256,address)",
+     "selector": "0x06e7b98f",
+     "mutability": "nonpayable",
+     "inputs": "uint256 origin, address token, uint256 amount, uint256 minFunds, uint256 feeRate, address feeRecipient",
+     "note": "Sell from msg.sender with a router fee.",
+     "basis": "docs"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "function",
+     "name": "_tokenInfos",
+     "signature": "_tokenInfos(address)",
+     "selector": "0xe684626b",
+     "mutability": "view",
+     "inputs": "address token",
+     "outputs": "address base, address quote, uint256 template, uint256 totalSupply, uint256 maxOffers, uint256 maxRaising, uint256 launchTime, uint256 offers, uint256 funds, uint256 lastPrice, uint256 K, uint256 T, uint256 statu",
+     "note": "Curve state. word 2 template (bit 16 = X Mode, bits 10-15 = creator type), word 6 launchTime (0 when none), words 10-11 K and T (virtual reserves), word 12 status.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "function",
+     "name": "_tokenInfoEx1s",
+     "signature": "_tokenInfoEx1s(address)",
+     "selector": "0x9f266331",
+     "mutability": "view",
+     "inputs": "address token",
+     "outputs": "uint256 launchFee, uint256 pcFee, uint256 feeSetting, uint256 blockNumber, uint256 extraFee",
+     "note": "feeSetting > 0 marks anti-sniper fee mode; blockNumber is the creation block.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager",
+     "kind": "function",
+     "name": "purchaseTokenAMAP",
+     "signature": "purchaseTokenAMAP(uint256,address,address,uint256,uint256)",
+     "selector": "0x230bf0ac",
+     "mutability": "payable",
+     "inputs": "uint256 origin, address token, address to, uint256 funds, uint256 minAmount",
+     "note": "V1 buy with recipient: funds excludes the 1% fee, msg.value = funds x 1.01.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager",
+     "kind": "function",
+     "name": "saleToken",
+     "signature": "saleToken(address,uint256)",
+     "selector": "0x9b911b5e",
+     "mutability": "nonpayable",
+     "inputs": "address token, uint256 amount",
+     "note": "V1 sell from msg.sender (approve the V1 manager); no slippage argument.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManagerHelper3",
+     "kind": "function",
+     "name": "getTokenInfo",
+     "signature": "getTokenInfo(address)",
+     "selector": "0x1f69565f",
+     "mutability": "view",
+     "inputs": "address token",
+     "outputs": "uint256 version, address tokenManager, address quote, uint256 lastPrice, uint256 tradingFeeRate, uint256 minTradingFee, uint256 launchTime, uint256 offers, uint256 maxOffers, uint256 funds, uint256 maxFunds, bool liquidityAdded",
+     "note": "version 1 or 2 (0 = not a four.meme token), manager, quote (0 = BNB), fee rate, launchTime, offers/funds progress, liquidityAdded (graduated).",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManagerHelper3",
+     "kind": "function",
+     "name": "tryBuy",
+     "signature": "tryBuy(address,uint256,uint256)",
+     "selector": "0xe21b103a",
+     "mutability": "view",
+     "inputs": "address token, uint256 amount, uint256 funds",
+     "outputs": "address tokenManager, address quote, uint256 estimatedAmount, uint256 estimatedCost, uint256 estimatedFee, uint256 amountMsgValue, uint256 amountApproval, uint256 amountFunds",
+     "note": "Estimate; follows the curve but not the token's own tax, so tax tokens come out too high.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManagerHelper3",
+     "kind": "function",
+     "name": "trySell",
+     "signature": "trySell(address,uint256)",
+     "selector": "0xc6f43e8c",
+     "mutability": "view",
+     "inputs": "address token, uint256 amount",
+     "outputs": "address tokenManager, address quote, uint256 funds, uint256 fee",
+     "note": "Estimate of the proceeds and fee.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManagerHelper3",
+     "kind": "function",
+     "name": "buyWithEth",
+     "signature": "buyWithEth(uint256,address,address,uint256,uint256)",
+     "selector": "0xc932b37b",
+     "mutability": "payable",
+     "inputs": "uint256 origin, address token, address to, uint256 funds, uint256 minAmount",
+     "note": "BEP-20-quoted tokens: pay BNB, the helper swaps to the quote asset and buys for `to`.",
+     "basis": "docs"
+    },
+    {
+     "contract": "token",
+     "kind": "function",
+     "name": "_mode",
+     "signature": "_mode()",
+     "selector": "0xc5c03af3",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "0 normal, 1 restricted, 2 controlled. 1 before graduation on every kind; what it blocks differs by token contract.",
+     "basis": "service"
+    },
+    {
+     "contract": "token",
+     "kind": "function",
+     "name": "migratedPools",
+     "signature": "migratedPools(address)",
+     "selector": "0xabac0589",
+     "mutability": "view",
+     "inputs": "address pool",
+     "outputs": "bool",
+     "note": "FourToken clones only: pool addresses whose transfers are blocked before migration. A token that answers this call is a clone.",
+     "basis": "source"
+    },
+    {
+     "contract": "token",
+     "kind": "function",
+     "name": "feeRateBuy",
+     "signature": "feeRateBuy()",
+     "selector": "0x509e0ec1",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "TaxToken8/9: buy tax in percent (taken by TokenManager2 on the curve, by the token on transfers after graduation).",
+     "basis": "service"
+    },
+    {
+     "contract": "token",
+     "kind": "function",
+     "name": "feeRateSell",
+     "signature": "feeRateSell()",
+     "selector": "0x34fb976a",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "TaxToken8/9: sell tax in percent.",
+     "basis": "service"
+    }
+   ],
+   "events": [
+    {
+     "contract": "TokenManager2",
+     "kind": "event",
+     "name": "TokenCreate",
+     "signature": "TokenCreate(address,address,uint256,string,string,uint256,uint256,uint256)",
+     "topic0": "0x396d5e902b675b032348d3d2e9517ee8f0c4a926603fbc075d3d282ff00cad20",
+     "inputs": "address creator, address token, uint256 requestId, string name, string symbol, uint256 totalSupply, uint256 launchTime, uint256 launchFee",
+     "use": "new token",
+     "note": "No indexed fields: filter by address and topic0, decode the data.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "event",
+     "name": "TokenPurchase",
+     "signature": "TokenPurchase(address,address,uint256,uint256,uint256,uint256,uint256,uint256)",
+     "topic0": "0x7db52723a3b2cdd6164364b3b766e65e540d7be48ffa89582956d8eaebe62942",
+     "inputs": "address token, address account, uint256 price, uint256 amount, uint256 cost, uint256 fee, uint256 offers, uint256 funds",
+     "use": "buy",
+     "note": "offers and funds are the absolute curve state after the trade.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "event",
+     "name": "TokenSale",
+     "signature": "TokenSale(address,address,uint256,uint256,uint256,uint256,uint256,uint256)",
+     "topic0": "0x0a5575b3648bae2210cee56bf33254cc1ddfbc7bf637c0af2ac18b14fb1bae19",
+     "inputs": "address token, address account, uint256 price, uint256 amount, uint256 cost, uint256 fee, uint256 offers, uint256 funds",
+     "use": "sell",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "event",
+     "name": "TradeStop",
+     "signature": "TradeStop(address)",
+     "topic0": "0x8f9ab4bd7eff0d085f91575d50cd83f97aa5258e24ded7630d4fd6739e857132",
+     "inputs": "address token",
+     "use": "curve complete",
+     "note": "Curve sold out; trading stops until liquidity is added.",
+     "basis": "service"
+    },
+    {
+     "contract": "TokenManager2",
+     "kind": "event",
+     "name": "LiquidityAdded",
+     "signature": "LiquidityAdded(address,uint256,address,uint256)",
+     "topic0": "0xc18aa71171b358b706fe3dd345299685ba21a5316c66ffa9e319268b033c44b0",
+     "inputs": "address base, uint256 offers, address quote, uint256 funds",
+     "use": "graduation",
+     "note": "base = the token; the pair is the PancakeSwap V2 pair of base and quote (WBNB when quote is 0).",
+     "basis": "service"
+    },
+    {
+     "contract": "token",
+     "kind": "event",
+     "name": "TokenTransferred",
+     "signature": "TokenTransferred(address,address,uint256,uint256)",
+     "topic0": "0xb4b510017fa3548bf934bbeafb570ebc4f19982ace19ae88d2de59a13addebf1",
+     "inputs": "address indexed from, address indexed to, uint256 indexed requestId, uint256 amount",
+     "note": "Emitted by FourToken clones on every transfer.",
+     "basis": "source"
+    }
+   ],
+   "enums": {
+    "creatorType (template bits 10-15)": {
+     "0": "classic token",
+     "5": "TaxToken (tax only on pool transfers after graduation)",
+     "8": "TaxToken8",
+     "9": "TaxToken9"
+    },
+    "antiSniperTotalFeeByBlockOffset": {
+     "0": "third-party buys revert",
+     "1": "50%",
+     "2": "25%",
+     "3": "15%",
+     "4": "10%",
+     "5": "5%",
+     "6+": "1% (base fee)"
+    }
+   },
+   "sources": [
+    {
+     "title": "four.meme protocol integration docs",
+     "url": "https://github.com/four-meme-community/fourmeme-docs"
+    },
+    {
+     "title": "four.meme GitBook",
+     "url": "https://four-meme.gitbook.io/four.meme"
+    }
+   ]
+  },
+  "openfour": {
+   "name": "OpenFour",
+   "chains": [
+    "bsc"
+   ],
+   "reference": "references/openfour.md",
+   "summary": "four.meme's modular launch engine: one Core, presets made of token / vault / curve / trade / migrate modules. All live presets use the bonding-curve module; graduation targets differ by preset.",
+   "automation": {
+    "routerPlatformId": {
+     "bsc": 4
+    },
+    "taskBuy": "yes",
+    "contractCaller": "allowed",
+    "buyRecipient": "msg.sender only on the Core (the Router forwards to the recipient)",
+    "curveTransfers": "tokens transfer freely during the Trading phase",
+    "txOrigin": [
+     "none known"
+    ],
+    "other": [
+     "in the creation block third-party buys of anti-sniper tokens revert; the surcharge then decays over five blocks",
+     "only phase 1 (Trading) is tradable; a paused token is not"
+    ],
+    "contractHolderSell": "Core.sell pulls from msg.sender",
+    "verified": [
+     "2026-12-01 a task contract on a BSC fork against the live Router",
+     "2026-11-29 relayed origin: buy and custody sell work",
+     "2026-09-22 transfers during the curve phase"
+    ]
+   },
+   "contracts": [
+    {
+     "chain": "bsc",
+     "name": "Registry",
+     "address": "0x912CEf0C3aE9Ab6eB3Ec87cab69371cFb317Ab94",
+     "role": "Points to the Core and Tools; preset and tag lookups."
+    },
+    {
+     "chain": "bsc",
+     "name": "Core",
+     "address": "0xebe7b6C1089D9F72aD07f34E36d898e44E5e27f3",
+     "role": "Create, buy, sell, migrate; emits every event.",
+     "proxy": true
+    },
+    {
+     "chain": "bsc",
+     "name": "Tools",
+     "address": "0x97DA82f56FEF1A0B974587a48135fa9dA2A4E905",
+     "role": "Estimates and the curve snapshot (estimates are not view: call them statically)."
+    },
+    {
+     "chain": "bsc",
+     "name": "FeeRouter",
+     "address": "0x7383B244B416Db16Aa9dd0AB7C296Aa60255B9A2",
+     "role": "Fee configuration: protocol 50 bps + developer pool 50 bps."
+    },
+    {
+     "chain": "bsc",
+     "name": "ZapRouter",
+     "address": "0x5d38bC071EB460E0C8513D481A4c57c00Efec697",
+     "role": "Pay-asset conversion helper of the protocol."
+    }
+   ],
+   "functions": [
+    {
+     "contract": "Core",
+     "kind": "function",
+     "name": "buyByBudget",
+     "signature": "buyByBudget(address,uint256,uint256,uint256,bytes)",
+     "selector": "0x995ee6da",
+     "mutability": "payable",
+     "inputs": "address token, uint256 maxPayAmount, uint256 minAmountOut, uint256 options, bytes proof",
+     "note": "Spend at most maxPayAmount; options 0, proof empty. WBNB-quoted tokens take BNB as msg.value; other quotes need an approval to the Core. Tokens and any unspent budget go to msg.sender.",
+     "basis": "service"
+    },
+    {
+     "contract": "Core",
+     "kind": "function",
+     "name": "buy",
+     "signature": "buy(address,uint256,uint256,uint256,bytes)",
+     "selector": "0x247d525e",
+     "mutability": "payable",
+     "inputs": "address token, uint256 amount, uint256 maxPayAmount, uint256 options, bytes proof",
+     "note": "Buy an exact token amount for at most maxPayAmount.",
+     "basis": "docs"
+    },
+    {
+     "contract": "Core",
+     "kind": "function",
+     "name": "sell",
+     "signature": "sell(address,uint256,uint256,uint256,bytes)",
+     "selector": "0x8bfc7764",
+     "mutability": "nonpayable",
+     "inputs": "address token, uint256 amount, uint256 minReceiveAmount, uint256 options, bytes proof",
+     "note": "Sell from msg.sender (approve the Core). options 0 pays BNB for WBNB-quoted tokens.",
+     "basis": "service"
+    },
+    {
+     "contract": "Core",
+     "kind": "function",
+     "name": "tokens",
+     "signature": "tokens(address)",
+     "selector": "0xe4860339",
+     "mutability": "view",
+     "inputs": "address token_",
+     "outputs": "uint32 version, address creator, uint256 presetId, address token, string name, string symbol, uint256 maxSupply, uint256 saleAmount, uint256 raiseAmount, address quoteAsset, address vault, address curveModule, address tradeModule, address migrateModule, address tokenModule, address customData, uint256 createBlock, bool exists, bool paused, bool antiSniperEnabled",
+     "note": "Token record: preset, quote asset, vault, modules, createBlock, paused, antiSniperEnabled.",
+     "basis": "service"
+    },
+    {
+     "contract": "token",
+     "kind": "function",
+     "name": "tokenPhase",
+     "signature": "tokenPhase()",
+     "selector": "0x51d1b100",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint8",
+     "note": "Phase without needing the vault address.",
+     "basis": "service"
+    },
+    {
+     "contract": "vault",
+     "kind": "function",
+     "name": "phase",
+     "signature": "phase()",
+     "selector": "0xb1c9fe6e",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint8",
+     "note": "Same phase enum.",
+     "basis": "service"
+    },
+    {
+     "contract": "Tools",
+     "kind": "function",
+     "name": "getCurveLiquiditySnapshot",
+     "signature": "getCurveLiquiditySnapshot(address)",
+     "selector": "0x41c33eff",
+     "mutability": "view",
+     "inputs": "address token",
+     "outputs": "(bool,uint256,uint256,uint256,uint256,uint256,uint256,uint256) snapshot",
+     "note": "Virtual reserves, remaining sale amount, raised amount, last price.",
+     "basis": "service"
+    },
+    {
+     "contract": "Tools",
+     "kind": "function",
+     "name": "estimateBuyByBudget",
+     "signature": "estimateBuyByBudget(address,address,uint256,uint256,bytes)",
+     "selector": "0x1f8fcbf6",
+     "mutability": "nonpayable",
+     "inputs": "address token, address trader, uint256 maxPayAmount, uint256 options, bytes proof",
+     "outputs": "(uint256,uint256,uint256,uint256,uint256,uint256) estimate",
+     "note": "Static call. What a budget buys for a given trader, with all fees.",
+     "basis": "service"
+    },
+    {
+     "contract": "Tools",
+     "kind": "function",
+     "name": "estimateSell",
+     "signature": "estimateSell(address,address,uint256,uint256,bytes)",
+     "selector": "0x92c0e994",
+     "mutability": "nonpayable",
+     "inputs": "address token, address trader, uint256 amount, uint256 options, bytes proof",
+     "outputs": "(uint256,uint256,uint256,uint256,uint256,uint256)",
+     "note": "Static call.",
+     "basis": "service"
+    }
+   ],
+   "events": [
+    {
+     "contract": "Core",
+     "kind": "event",
+     "name": "TokenCreated",
+     "signature": "TokenCreated(uint256,uint256,address,address,string,string,uint256,uint256,uint256,uint256,address,address,address,address,address,address,address,string,uint256,bytes)",
+     "topic0": "0x7dae4dcd1b20eb0445e7cc1d02b3e2e7f32fa63081a0e764732c269f2b8f228f",
+     "inputs": "uint256 requestId, uint256 indexed presetId, address indexed creator, address indexed token, string name, string symbol, uint256 maxSupply, uint256 saleAmount, uint256 raiseAmount, uint256 initialPrice, address quoteAsset, address vault, address curveModule, address tradeModule, address migrateModule, address customData, address tokenModule, string tokenMetaUri, uint256 flags, bytes encodedTags",
+     "use": "new token",
+     "note": "presetId, creator and token are indexed; flags bit 0 = anti-sniper.",
+     "basis": "service"
+    },
+    {
+     "contract": "Core",
+     "kind": "event",
+     "name": "TradeExecuted",
+     "signature": "TradeExecuted(address,address,uint256,bool,address,address,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256)",
+     "topic0": "0x8728ba77a8dc0cbf185f23fe65b61fc658a37975e027062c3114394222a10f3f",
+     "inputs": "address indexed token, address indexed trader, uint256 indexed presetId, bool isBuy, address quoteAsset, address vault, uint256 requestedTokenAmount, uint256 tokenAmount, uint256 curveQuoteAmount, uint256 traderQuoteAmount, uint256 lastPrice, uint256 slippageLimit, uint256 protocolFee, uint256 taxFee, uint256 devFee, uint256 antiSniperFee, uint256 totalRaised, uint256 remainingForSale",
+     "use": "trade",
+     "note": "totalRaised and remainingForSale are the absolute state after the trade.",
+     "basis": "service"
+    },
+    {
+     "contract": "Core",
+     "kind": "event",
+     "name": "MigrateExecuted",
+     "signature": "MigrateExecuted(uint256,address,address,address,address,bytes8,uint256,uint256,bytes32,uint8,bytes)",
+     "topic0": "0x147a4684ffc452d571b9faa729585d977e7c7caf3f0eb09bcc430ca605e0f8ff",
+     "inputs": "uint256 indexed presetId, address indexed caller, address indexed token, address vault, address migrateModule, bytes8 migrateTagId, uint256 totalRaised, uint256 remainingForSale, bytes32 hookDataHash, uint8 migratedDataVersion, bytes encodedMigratedData",
+     "use": "graduation",
+     "note": "encodedMigratedData is abi.encode(pair) for the PancakeSwap V2 migrator, a pool id for V4-style migrators.",
+     "basis": "service"
+    },
+    {
+     "contract": "Core",
+     "kind": "event",
+     "name": "PhaseTransition",
+     "signature": "PhaseTransition(address,uint8,uint8,address)",
+     "topic0": "0xba80aa59bb279da81e47a24a4afc9d5f15204d3b1fed9b7e1d2680c5b54b22f5",
+     "inputs": "address indexed token, uint8 from, uint8 to, address operator",
+     "use": "phase change",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "Core",
+     "kind": "event",
+     "name": "TokenPaused",
+     "signature": "TokenPaused(address,bool)",
+     "topic0": "0x33ba130506d0d79ad83e3ae599d738ef7c59c15c438612290cbc6ba1660f3e1e",
+     "inputs": "address indexed token, bool paused",
+     "use": "pause",
+     "note": "",
+     "basis": "service"
+    }
+   ],
+   "enums": {
+    "phase": {
+     "0": "Created",
+     "1": "Trading",
+     "2": "MigratePending",
+     "3": "Migrated",
+     "4": "Terminal",
+     "5": "SoldOut"
+    }
+   },
+   "sources": [
+    {
+     "title": "OpenFour integration docs",
+     "url": "https://github.com/four-meme-community/openfour-docs"
+    }
+   ]
+  },
+  "flap": {
+   "name": "Flap",
+   "chains": [
+    "bsc",
+    "robinhood"
+   ],
+   "reference": "references/flap.md",
+   "summary": "Bonding curve inside one Portal per chain; a token is priced in native coin or in any quote token (an allow-listed one, or an arbitrary token authorised per launch); graduates to a DEX pool. Per-origin holding caps and NFT gates are enforced on tx.origin.",
+   "automation": {
+    "routerPlatformId": {
+     "bsc": 2,
+     "robinhood": 2
+    },
+    "taskBuy": "yes, unless the token is NFT-gated",
+    "contractCaller": "allowed",
+    "buyRecipient": "swapExactInput credits msg.sender (the Router forwards); buy(token, recipient, minAmount) takes a recipient",
+    "curveTransfers": "tokens transfer freely on the curve",
+    "txOrigin": [
+     "NFT gate: when nftGate(token) is non-zero, curve buys and sells need nft.balanceOf(tx.origin) >= 1, so a trigger key that does not hold the NFT cannot trade the token",
+     "holding cap: when maxBuyPerOrigin(token) is set, a buy is limited to cap - balanceOf(tx.origin); the excess is refunded, not reverted"
+    ],
+    "other": [
+     "quote token without the Portal's native swap (nativeToQuoteSwapEnabled false): convert native coin to the quote token first (a Router route through a V2/V3 pool) and pay the Portal in the quote token",
+     "the quote token of a new token is announced by TokenQuoteSet in the creation transaction"
+    ],
+    "contractHolderSell": "swapExactInput pulls from msg.sender",
+    "verified": [
+     "2026-12-01 task contracts on forks against the live Routers: native quote (both chains), quote with Portal swap, and a snipe task: token named at trigger time, its quote token checked against the Portal on-chain and paid through a Router route",
+     "2026-11-29 relayed origin: buy and custody sell work on both chains",
+     "2026-09-22 transfers on the curve"
+    ]
+   },
+   "contracts": [
+    {
+     "chain": "bsc",
+     "name": "Portal",
+     "address": "0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0",
+     "role": "Create, trade, state, events for every bonding-curve token.",
+     "proxy": true,
+     "implementation": "0xA2c2a8a883Cc8A96D15837678908C46927797Af9",
+     "implementationVersion": "v5.27.2 on 2026-12-01"
+    },
+    {
+     "chain": "bsc",
+     "name": "VaultPortal",
+     "address": "0x90497450f2a706f1951b5bdda52B4E5d16f34C06",
+     "role": "Launch entry for tokens with a vault."
+    },
+    {
+     "chain": "bsc",
+     "name": "Pool Launch Portal",
+     "address": "0x000042108465206185A077Edc3F3fd2b49060000",
+     "role": "Separate protocol: tokens launched straight into a DEX pool. Not a curve; not covered by the trade service."
+    },
+    {
+     "chain": "bsc",
+     "name": "Binance Agent ID collection",
+     "address": "0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F",
+     "role": "ERC-721 used as the NFT gate of Agent-ID-gated tokens."
+    },
+    {
+     "chain": "bsc",
+     "name": "ID Agent curve Factory",
+     "address": "0xC55820f24015bE7c4f18949D9e1363A3609B300e",
+     "role": "Separate Flap app (agent bonding curve): market registry. Buys need an Agent ID; not covered by the trade service or the Router."
+    },
+    {
+     "chain": "bsc",
+     "name": "ID Agent curve Portal",
+     "address": "0x49387D2E6cbF8FefE856e3FBc3E98a01aC3af062",
+     "role": "Trade entry of the ID Agent curve app."
+    },
+    {
+     "chain": "robinhood",
+     "name": "Portal",
+     "address": "0x26605f322f7fF986f381bB9A6e3f5DAb0bEaEb09",
+     "role": "Same Portal code line on Robinhood Chain.",
+     "proxy": true,
+     "implementation": "0x413612ffFCDb22dA15b1d6c542d119B7b75F18C6"
+    },
+    {
+     "chain": "robinhood",
+     "name": "VaultPortal",
+     "address": "0xe9F7AB7DE8FB8756acbB6a1cd13316a43308197B",
+     "role": "Launch entry for tokens with a vault."
+    }
+   ],
+   "functions": [
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "swapExactInput",
+     "signature": "swapExactInput((address,address,uint256,uint256,bytes))",
+     "selector": "0xef7ec2e7",
+     "mutability": "payable",
+     "inputs": "(address,address,uint256,uint256,bytes) params",
+     "note": "Buy: inputToken = 0 (native, msg.value = inputAmount) or the quote token (approve the Portal), outputToken = the token. Sell: inputToken = the token, outputToken = 0. Output goes to msg.sender. permitData empty.",
+     "basis": "service"
+    },
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "buy",
+     "signature": "buy(address,address,uint256)",
+     "selector": "0x153e66e6",
+     "mutability": "payable",
+     "inputs": "address token, address recipient, uint256 minAmount",
+     "outputs": "uint256",
+     "note": "Buy with native coin for `recipient`.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "sell",
+     "signature": "sell(address,uint256,uint256)",
+     "selector": "0x6a272462",
+     "mutability": "nonpayable",
+     "inputs": "address token, uint256 amount, uint256 minEth",
+     "outputs": "uint256",
+     "note": "Sell from msg.sender for native coin.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "quoteExactInput",
+     "signature": "quoteExactInput((address,address,uint256))",
+     "selector": "0xfc847c2b",
+     "mutability": "nonpayable",
+     "inputs": "(address,address,uint256) params",
+     "outputs": "uint256",
+     "note": "Not view: call statically. Includes the Portal's native-to-quote conversion.",
+     "basis": "service"
+    },
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "getTokenV9Safe",
+     "signature": "getTokenV9Safe(address)",
+     "selector": "0x0b66cff1",
+     "mutability": "view",
+     "inputs": "address token",
+     "outputs": "(uint8,uint256,uint256,uint256,uint8,uint256,uint256,uint256,uint256,address,bool,bytes32,uint256,uint256,address,uint256,uint8,uint8,uint16)",
+     "note": "status, reserve, circulatingSupply, price, tokenVersion, curve r/h/k, dexSupplyThresh, quoteTokenAddress (0 = native), nativeToQuoteSwapEnabled, tax rates, pool, progress, dexId, bondingCurveFeeRate.",
+     "basis": "service"
+    },
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "getQuoteTokenConfiguration",
+     "signature": "getQuoteTokenConfiguration(address)",
+     "selector": "0x26ef20d5",
+     "mutability": "view",
+     "inputs": "address quoteToken",
+     "outputs": "(uint8,uint8,uint8,uint8,uint8)",
+     "note": "Allow-list entry of a quote token: (enabled, defaultCurve, alternativeCurve, nativeToQuoteSwapType, dexId). All zero for a quote token that is not on the list.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "getQuoteTokenRiskLevel",
+     "signature": "getQuoteTokenRiskLevel(address)",
+     "selector": "0x7ea80b65",
+     "mutability": "view",
+     "inputs": "address quoteToken",
+     "outputs": "uint8",
+     "note": "Label of a quote token that is not on the allow list: 1 low risk (reviewed), 0 unverified. Reverts for allow-listed quote tokens and for native coin.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "quoteTokenCreationDisabled",
+     "signature": "quoteTokenCreationDisabled(address)",
+     "selector": "0x80718181",
+     "mutability": "view",
+     "inputs": "address quoteToken",
+     "outputs": "bool",
+     "note": "True when new launches against this quote token are switched off.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "maxBuyPerOrigin",
+     "signature": "maxBuyPerOrigin(address)",
+     "selector": "0x4b02c8e9",
+     "mutability": "view",
+     "inputs": "address token",
+     "outputs": "uint16, uint256",
+     "note": "Holding cap of a token: bps of max supply and the absolute amount; 0 = no cap.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "buyQuotaOf",
+     "signature": "buyQuotaOf(address,address)",
+     "selector": "0x929b098c",
+     "mutability": "view",
+     "inputs": "address token, address origin",
+     "outputs": "uint256, uint256",
+     "note": "What `origin` holds against the cap and what it may still buy; the second value is 2^256-1 when there is no cap.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "nftGate",
+     "signature": "nftGate(address)",
+     "selector": "0x9b95f8dc",
+     "mutability": "view",
+     "inputs": "address token",
+     "outputs": "address",
+     "note": "NFT collection required to trade the token on the curve; zero address = no gate.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "function",
+     "name": "getFeeRate",
+     "signature": "getFeeRate()",
+     "selector": "0x84e5eed0",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256 buyFeeRate, uint256 sellFeeRate",
+     "note": "Portal-wide buy and sell fee rates.",
+     "basis": "source"
+    }
+   ],
+   "events": [
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "TokenCreated",
+     "signature": "TokenCreated(uint256,address,uint256,address,string,string,string)",
+     "topic0": "0x504e7f360b2e5fe33cbaaae4c593bc55305328341bf79009e43e0e3b7f699603",
+     "inputs": "uint256 ts, address creator, uint256 nonce, address token, string name, string symbol, string meta",
+     "use": "new token",
+     "note": "meta is the IPFS CID of the token profile.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "TokenQuoteSet",
+     "signature": "TokenQuoteSet(address,address)",
+     "topic0": "0x3ceb902d3c555c21c3415b6aa839104b18e4825b2f8324011ff979089a507a8c",
+     "inputs": "address token, address quoteToken",
+     "use": "new token: its quote token",
+     "note": "Emitted in every creation transaction; quoteToken is the zero address for a native-priced token.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "FlapTokenQuoteRiskLevelSet",
+     "signature": "FlapTokenQuoteRiskLevelSet(address,address,uint8)",
+     "topic0": "0x445abee5118663000252294590bf99c9bfff216ed1e0cbf2192f552a5ba94860",
+     "inputs": "address indexed token, address indexed quoteToken, uint8 quoteRiskLevel",
+     "use": "new token: quote token and risk label",
+     "note": "Emitted in every creation transaction: the quote token (indexed, zero for native) and its risk label at that moment.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "QuoteTokenConfigurationSet",
+     "signature": "QuoteTokenConfigurationSet(address,(uint8,uint8,uint8,uint8,uint8))",
+     "topic0": "0x9a1f38e55c729ebf0c45d240a00b09f0a79a715df7cfd6e8942bd3f8da839199",
+     "inputs": "address quoteToken, (uint8,uint8,uint8,uint8,uint8) config",
+     "use": "new allow-listed quote token",
+     "note": "A quote token was added to, changed on or removed from the allow list (config.enabled).",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "QuoteTokenRiskLevelSet",
+     "signature": "QuoteTokenRiskLevelSet(address,uint8)",
+     "topic0": "0x4f704528f898e7e3decfa8036fd2305554b508dff7051f3844357f498522d456",
+     "inputs": "address indexed quoteToken, uint8 riskLevel",
+     "use": "quote token reviewed",
+     "note": "A reviewer changed the label of a quote token.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "QuoteTokenCreationDisabledSet",
+     "signature": "QuoteTokenCreationDisabledSet(address,bool)",
+     "topic0": "0xe5b8809453111201d2eac9f84326f432b0227317d947894494170516ed3e68b7",
+     "inputs": "address indexed quoteToken, bool disabled",
+     "use": "quote token switched off or on",
+     "note": "",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "FlapQuoteSwapRouteSet",
+     "signature": "FlapQuoteSwapRouteSet(address,(uint8,uint8,uint24,int24,address,address)[])",
+     "topic0": "0xc4c3a09d1a80d62ff2d83ac3ebcca6f71162204305f6989cacedc298e4779807",
+     "inputs": "address quoteToken, (uint8,uint8,uint24,int24,address,address)[] hops",
+     "use": "native swap route change",
+     "note": "The Portal's native-to-quote route for a quote token was set or cleared (empty hops).",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "TokenBought",
+     "signature": "TokenBought(uint256,address,address,uint256,uint256,uint256,uint256)",
+     "topic0": "0xa800a2038683844fac66747f771bfdfae862eb28b16bcfa387afa9fbacce8ff7",
+     "inputs": "uint256 ts, address token, address buyer, uint256 amount, uint256 eth, uint256 fee, uint256 postPrice",
+     "use": "buy",
+     "note": "eth is the quote amount paid (not necessarily native coin).",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "TokenSold",
+     "signature": "TokenSold(uint256,address,address,uint256,uint256,uint256,uint256)",
+     "topic0": "0x03a4693e592f5e75dc7c136acb39b146d2b4966c0e509c34f362dee02b3b861a",
+     "inputs": "uint256 ts, address token, address seller, uint256 amount, uint256 eth, uint256 fee, uint256 postPrice",
+     "use": "sell",
+     "note": "",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "FlapTokenCirculatingSupplyChanged",
+     "signature": "FlapTokenCirculatingSupplyChanged(address,uint256)",
+     "topic0": "0x115c78ad17c4763fb97bca94f3e59dc8cb2e59c9d3862f24a694ec401200f562",
+     "inputs": "address token, uint256 newSupply",
+     "use": "state",
+     "note": "Absolute supply after the trade.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "FlapTokenProgressChanged",
+     "signature": "FlapTokenProgressChanged(address,uint256)",
+     "topic0": "0x4c35e20d1e9bce377c7d9ec1572d934e46d62961f4da8af5beb8002d5906742d",
+     "inputs": "address token, uint256 newProgress",
+     "use": "progress",
+     "note": "",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "LaunchedToDEX",
+     "signature": "LaunchedToDEX(address,address,uint256,uint256)",
+     "topic0": "0x6e4f47630b8745b8cacbd44f42a8a33e7eea7cc08ef22fc7630f4f385784ff7d",
+     "inputs": "address token, address pool, uint256 amount, uint256 eth",
+     "use": "graduation",
+     "note": "pool is the DEX pool the liquidity went to.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "FlapTokenMaxBuyPerOriginSet",
+     "signature": "FlapTokenMaxBuyPerOriginSet(address,uint16,uint256)",
+     "topic0": "0xafcebb99a3d0047f96f0d1cc8872781aaeef86f4f5e7e1c6a33e5907d6a3ed82",
+     "inputs": "address indexed token, uint16 bps, uint256 maxBuyAmount",
+     "use": "holding cap set",
+     "note": "",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "FlapBuyQuotaUpdated",
+     "signature": "FlapBuyQuotaUpdated(address,address,uint256,uint256)",
+     "topic0": "0x6d7a33547efbe801870d2426853a4aa2ae198acb815783fb3fc3d853a944202b",
+     "inputs": "address indexed token, address indexed origin, uint256 bought, uint256 remaining",
+     "use": "holding cap usage",
+     "note": "",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "FlapNFTGated",
+     "signature": "FlapNFTGated(address,address)",
+     "topic0": "0x2179156b3d2ade0f0de96eff28a7c29d924002784e113e69108d91a02cbf9098",
+     "inputs": "address token, address nft",
+     "use": "token is NFT-gated",
+     "note": "",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "FlapNFTGateUpdated",
+     "signature": "FlapNFTGateUpdated(address,address,address)",
+     "topic0": "0xef4dac2f9b1190c744c50eaead877aa2f222bafb1ef8bb2c60baed13f4b63cd8",
+     "inputs": "address token, address oldNft, address newNft",
+     "use": "gate removed",
+     "note": "Gates can only be removed.",
+     "basis": "source"
+    },
+    {
+     "contract": "Portal",
+     "kind": "event",
+     "name": "FlapTokenStaged",
+     "signature": "FlapTokenStaged(uint256,address,address)",
+     "topic0": "0x2bf0a17cc6127084d945eb95a40df6c839234845722b025fdeef767b9464c02d",
+     "inputs": "uint256 ts, address creator, address token",
+     "use": "token staged",
+     "note": "Address fixed before creation.",
+     "basis": "source"
+    }
+   ],
+   "enums": {
+    "status": {
+     "0": "Invalid",
+     "1": "Tradable (curve)",
+     "2": "InDuel (obsolete)",
+     "3": "Killed (obsolete)",
+     "4": "DEX (graduated)",
+     "5": "Staged (address fixed, not created)"
+    },
+    "quoteRiskLevel": {
+     "0": "unverified",
+     "1": "low risk"
+    }
+   },
+   "sources": [
+    {
+     "title": "Flap developer docs (v2)",
+     "url": "https://docs.flap.sh/en/flap/v2/developers"
+    },
+    {
+     "title": "Deployed contract addresses",
+     "url": "https://docs.flap.sh/en/flap/v2/developers/deployed-contract-addresses"
+    },
+    {
+     "title": "Agent ID Gate",
+     "url": "https://docs.flap.sh/en/flap/v2/developers/bonding-curve/basic-and-mechanism/agent-id-gate"
+    }
+   ]
+  },
+  "genius": {
+   "name": "Genius.fun",
+   "chains": [
+    "bsc"
+   ],
+   "reference": "references/genius-pons.md",
+   "summary": "One bonding-curve contract per token, created by a factory; priced in BNB or a BEP-20; graduates into a PancakeSwap Infinity pool with a hook.",
+   "automation": {
+    "routerPlatformId": {
+     "bsc": 3
+    },
+    "taskBuy": "yes",
+    "contractCaller": "allowed",
+    "buyRecipient": "parameter",
+    "curveTransfers": "tokens transfer freely on the curve",
+    "txOrigin": [
+     "none known"
+    ],
+    "other": [
+     "snipe tax in the first seconds after launch is charged on the recipient address",
+     "sells revert once the curve is ready to graduate"
+    ],
+    "contractHolderSell": "curve.sell pulls from msg.sender",
+    "verified": [
+     "2026-12-01 a task contract on a BSC fork against the live Router",
+     "2026-11-29 relayed origin: buy and custody sell work"
+    ]
+   },
+   "contracts": [
+    {
+     "chain": "bsc",
+     "name": "GeniusLaunchFactory",
+     "address": "0x78EAE9537C0ef90DFe9B7ae964682Fe8138afe31",
+     "role": "Factory and registry (first deployment)."
+    },
+    {
+     "chain": "bsc",
+     "name": "GeniusLaunchFactory (second deployment)",
+     "address": "0x37eE8AeE29C5efd3C1A7edA6dF3F510779928a37",
+     "role": "Same code, separate registry; both are live."
+    },
+    {
+     "chain": "bsc",
+     "name": "GeniusLaunchAndBuy",
+     "address": "0x2EF00378984e84f2DAa08DfB5Fb03bBDE2038ae6",
+     "role": "User-facing create (and first buy) entry of the first deployment."
+    },
+    {
+     "chain": "bsc",
+     "name": "GeniusLaunchAndBuy (second deployment)",
+     "address": "0xd8b71b46498A36A4607EAb5C735BeE1DAb7F263d",
+     "role": "Same for the second deployment."
+    }
+   ],
+   "functions": [
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "buy",
+     "signature": "buy(uint256,uint256,address)",
+     "selector": "0x59a87bc1",
+     "mutability": "payable",
+     "inputs": "uint256 quoteIn, uint256 minTokensOut, address recipient",
+     "outputs": "uint256",
+     "note": "Native quote: msg.value = quoteIn. ERC-20 quote: approve the curve. Tokens go to `recipient`; the snipe tax is assessed on the recipient.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "sell",
+     "signature": "sell(uint256,uint256,address)",
+     "selector": "0xd04c6983",
+     "mutability": "nonpayable",
+     "inputs": "uint256 tokensIn, uint256 minQuoteOut, address recipient",
+     "outputs": "uint256",
+     "note": "Pulls from msg.sender (approve the curve); proceeds to `recipient`. Reverts once readyToGraduate().",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "getReserves",
+     "signature": "getReserves()",
+     "selector": "0x0902f1ac",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256 quoteReserve, uint256 tokenReserve",
+     "note": "quoteReserve includes the virtual part (phantomQuote).",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "isNativeQuote",
+     "signature": "isNativeQuote()",
+     "selector": "0xdc08e094",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "bool",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "pairToken",
+     "signature": "pairToken()",
+     "selector": "0x3de35b79",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "address",
+     "note": "Quote asset when not native.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "feeBps",
+     "signature": "feeBps()",
+     "selector": "0x24a9d853",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "creatorTaxBps",
+     "signature": "creatorTaxBps()",
+     "selector": "0xc1bb8901",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "snipeTaxStartBps",
+     "signature": "snipeTaxStartBps()",
+     "selector": "0x50e25ac2",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "Start of the decaying snipe tax.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "snipeTaxSeconds",
+     "signature": "snipeTaxSeconds()",
+     "selector": "0x6783774b",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "Window over which it decays to zero.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "launchedAt",
+     "signature": "launchedAt()",
+     "selector": "0xbf56b371",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "Unix time the window starts.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "snipeTaxExempt",
+     "signature": "snipeTaxExempt(address)",
+     "selector": "0xd44bdfe7",
+     "mutability": "view",
+     "inputs": "address",
+     "outputs": "bool",
+     "note": "Addresses that never pay the snipe tax.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "readyToGraduate",
+     "signature": "readyToGraduate()",
+     "selector": "0xc68360a5",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "bool",
+     "note": "True when nothing is left to sell on the curve: sells are blocked, graduation is next.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "graduated",
+     "signature": "graduated()",
+     "selector": "0xe7c2b772",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "bool",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "token",
+     "signature": "token()",
+     "selector": "0xfc0c546a",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "address",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "factory",
+     "signature": "factory()",
+     "selector": "0xc45a0155",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "address",
+     "note": "Check it against the factory list: unrelated contracts emit the same events.",
+     "basis": "service"
+    },
+    {
+     "contract": "GeniusLaunchFactory",
+     "kind": "function",
+     "name": "getLaunchedToken",
+     "signature": "getLaunchedToken(address)",
+     "selector": "0x3cf28b5a",
+     "mutability": "view",
+     "inputs": "address token",
+     "outputs": "(address,address,address,address,address,uint256,uint24,int24,bool)",
+     "note": "Record of a token; word 1 of the return data is the curve address on both layouts.",
+     "basis": "service"
+    }
+   ],
+   "events": [
+    {
+     "contract": "GeniusLaunchFactory",
+     "kind": "event",
+     "name": "TokenLaunched",
+     "signature": "TokenLaunched(address,address,address,address,uint256,uint256)",
+     "topic0": "0x8d4aad4953d0ca700d468f3753aa14432d1b35b43ec6409f051fb6aa43a89607",
+     "inputs": "address indexed token, address indexed curve, address indexed deployer, address pairToken, uint256 launchConfigId, uint256 graduationThreshold",
+     "use": "new token",
+     "note": "token, curve and deployer are indexed.",
+     "basis": "service"
+    },
+    {
+     "contract": "GeniusLaunchFactory",
+     "kind": "event",
+     "name": "PoolGraduated",
+     "signature": "PoolGraduated(address,uint256,uint256,uint256)",
+     "topic0": "0x0a44ef75df69c534f43cd6c1aa3ef8983065fe5fe79ef9e79f6494e6f258c259",
+     "inputs": "address indexed token, uint256 positionId, uint256 tokenAmount, uint256 pairTokenAmount",
+     "use": "graduation",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "event",
+     "name": "CurveBuy",
+     "signature": "CurveBuy(address,address,uint256,uint256,uint256,uint256)",
+     "topic0": "0xec36bf571f136799e8dc0b0b8bea4b04d8bd3d43de838aab0d5fc21d4cbfc455",
+     "inputs": "address indexed buyer, address indexed recipient, uint256 quoteIn, uint256 tokensOut, uint256 fee, uint256 tax",
+     "use": "buy",
+     "note": "Emitted by the token's own curve contract.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "event",
+     "name": "CurveSell",
+     "signature": "CurveSell(address,address,uint256,uint256,uint256,uint256)",
+     "topic0": "0x8113d738abdcb6b38357e9d53a54a7157861a09031b453651f0fe7fe151f59df",
+     "inputs": "address indexed seller, address indexed recipient, uint256 tokensIn, uint256 quoteOut, uint256 fee, uint256 tax",
+     "use": "sell",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "event",
+     "name": "CurveCompleted",
+     "signature": "CurveCompleted(address,uint256,uint256)",
+     "topic0": "0xf8d37a90738ae063b8b8058b66f5880cf3cf7ab0c5d4fa78219696591dfbfb67",
+     "inputs": "address recipient, uint256 quoteOut, uint256 tokenOut",
+     "use": "curve complete",
+     "note": "",
+     "basis": "service"
+    }
+   ],
+   "enums": {},
+   "sources": [
+    {
+     "title": "Genius.fun",
+     "url": "https://genius.fun"
+    },
+    {
+     "title": "Verified source of the factory on BscScan",
+     "url": "https://bscscan.com/address/0x78EAE9537C0ef90DFe9B7ae964682Fe8138afe31#code"
+    }
+   ]
+  },
+  "pons": {
+   "name": "Pons V2",
+   "chains": [
+    "robinhood"
+   ],
+   "reference": "references/genius-pons.md",
+   "summary": "The Genius.fun curve code on Robinhood Chain: one curve contract per token, priced in ETH or a stock token; graduates into a Uniswap V4 pool with the HoodFi hook.",
+   "automation": {
+    "routerPlatformId": {
+     "robinhood": 3,
+     "graduated": 7
+    },
+    "taskBuy": "yes",
+    "contractCaller": "allowed",
+    "buyRecipient": "parameter",
+    "curveTransfers": "tokens transfer freely on the curve",
+    "txOrigin": [
+     "none known"
+    ],
+    "other": [
+     "snipe tax starts near 99% and decays within seconds; it is charged on the recipient address",
+     "sells revert once the curve is ready to graduate"
+    ],
+    "contractHolderSell": "curve.sell pulls from msg.sender",
+    "verified": [
+     "2026-12-01 a task contract on a Robinhood fork against the live Router",
+     "2026-11-29 relayed origin: curve and graduated pool, buy and custody sell work"
+    ]
+   },
+   "contracts": [
+    {
+     "chain": "robinhood",
+     "name": "PonsV2LaunchFactory",
+     "address": "0x7eD598BcEf8bd9Edd8C97A195C6d13f40801EC7e",
+     "role": "Factory and registry."
+    },
+    {
+     "chain": "robinhood",
+     "name": "PonsV2LaunchAndBuy",
+     "address": "0xe33E9E479dF8802cb0866d5d05258bEc4cF62948",
+     "role": "User-facing create and first-buy entry."
+    },
+    {
+     "chain": "robinhood",
+     "name": "HoodFiMemeHook",
+     "address": "0xE5e702641Ea86F4ae6cC3cDaeD2B886f976Be044",
+     "role": "Hook of every graduated pool; takes its fee and the creator tax from the swap output."
+    }
+   ],
+   "functions": [
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "buy",
+     "signature": "buy(uint256,uint256,address)",
+     "selector": "0x59a87bc1",
+     "mutability": "payable",
+     "inputs": "uint256 quoteIn, uint256 minTokensOut, address recipient",
+     "outputs": "uint256",
+     "note": "Native quote: msg.value = quoteIn. ERC-20 quote: approve the curve. Tokens go to `recipient`; the snipe tax is assessed on the recipient.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "sell",
+     "signature": "sell(uint256,uint256,address)",
+     "selector": "0xd04c6983",
+     "mutability": "nonpayable",
+     "inputs": "uint256 tokensIn, uint256 minQuoteOut, address recipient",
+     "outputs": "uint256",
+     "note": "Pulls from msg.sender (approve the curve); proceeds to `recipient`. Reverts once readyToGraduate().",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "getReserves",
+     "signature": "getReserves()",
+     "selector": "0x0902f1ac",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256 quoteReserve, uint256 tokenReserve",
+     "note": "quoteReserve includes the virtual part (phantomQuote).",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "isNativeQuote",
+     "signature": "isNativeQuote()",
+     "selector": "0xdc08e094",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "bool",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "pairToken",
+     "signature": "pairToken()",
+     "selector": "0x3de35b79",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "address",
+     "note": "Quote asset when not native.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "feeBps",
+     "signature": "feeBps()",
+     "selector": "0x24a9d853",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "creatorTaxBps",
+     "signature": "creatorTaxBps()",
+     "selector": "0xc1bb8901",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "snipeTaxStartBps",
+     "signature": "snipeTaxStartBps()",
+     "selector": "0x50e25ac2",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "Start of the decaying snipe tax.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "snipeTaxSeconds",
+     "signature": "snipeTaxSeconds()",
+     "selector": "0x6783774b",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "Window over which it decays to zero.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "launchedAt",
+     "signature": "launchedAt()",
+     "selector": "0xbf56b371",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "uint256",
+     "note": "Unix time the window starts.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "snipeTaxExempt",
+     "signature": "snipeTaxExempt(address)",
+     "selector": "0xd44bdfe7",
+     "mutability": "view",
+     "inputs": "address",
+     "outputs": "bool",
+     "note": "Addresses that never pay the snipe tax.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "readyToGraduate",
+     "signature": "readyToGraduate()",
+     "selector": "0xc68360a5",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "bool",
+     "note": "True when nothing is left to sell on the curve: sells are blocked, graduation is next.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "graduated",
+     "signature": "graduated()",
+     "selector": "0xe7c2b772",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "bool",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "token",
+     "signature": "token()",
+     "selector": "0xfc0c546a",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "address",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "function",
+     "name": "factory",
+     "signature": "factory()",
+     "selector": "0xc45a0155",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "address",
+     "note": "Check it against the factory list: unrelated contracts emit the same events.",
+     "basis": "service"
+    },
+    {
+     "contract": "PonsV2LaunchFactory",
+     "kind": "function",
+     "name": "getLaunchedToken",
+     "signature": "getLaunchedToken(address)",
+     "selector": "0x3cf28b5a",
+     "mutability": "view",
+     "inputs": "address token",
+     "outputs": "(address,address,address,address,address,uint256,uint24,int24,uint16,bool,uint8,uint256,uint256,uint256,bool)",
+     "note": "Record of a token; word 1 of the return data is the curve address on both layouts.",
+     "basis": "service"
+    }
+   ],
+   "events": [
+    {
+     "contract": "PonsV2LaunchFactory",
+     "kind": "event",
+     "name": "TokenLaunched",
+     "signature": "TokenLaunched(address,address,address,address,uint256,uint256)",
+     "topic0": "0x8d4aad4953d0ca700d468f3753aa14432d1b35b43ec6409f051fb6aa43a89607",
+     "inputs": "address indexed token, address indexed curve, address indexed deployer, address pairToken, uint256 launchConfigId, uint256 graduationThreshold",
+     "use": "new token",
+     "note": "token, curve and deployer are indexed.",
+     "basis": "service"
+    },
+    {
+     "contract": "PonsV2LaunchFactory",
+     "kind": "event",
+     "name": "PoolGraduated",
+     "signature": "PoolGraduated(address,uint256,uint256,uint256)",
+     "topic0": "0x0a44ef75df69c534f43cd6c1aa3ef8983065fe5fe79ef9e79f6494e6f258c259",
+     "inputs": "address indexed token, uint256 positionId, uint256 tokenAmount, uint256 pairTokenAmount",
+     "use": "graduation",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "event",
+     "name": "CurveBuy",
+     "signature": "CurveBuy(address,address,uint256,uint256,uint256,uint256)",
+     "topic0": "0xec36bf571f136799e8dc0b0b8bea4b04d8bd3d43de838aab0d5fc21d4cbfc455",
+     "inputs": "address indexed buyer, address indexed recipient, uint256 quoteIn, uint256 tokensOut, uint256 fee, uint256 tax",
+     "use": "buy",
+     "note": "Emitted by the token's own curve contract.",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "event",
+     "name": "CurveSell",
+     "signature": "CurveSell(address,address,uint256,uint256,uint256,uint256)",
+     "topic0": "0x8113d738abdcb6b38357e9d53a54a7157861a09031b453651f0fe7fe151f59df",
+     "inputs": "address indexed seller, address indexed recipient, uint256 tokensIn, uint256 quoteOut, uint256 fee, uint256 tax",
+     "use": "sell",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "curve (one per token)",
+     "kind": "event",
+     "name": "CurveCompleted",
+     "signature": "CurveCompleted(address,uint256,uint256)",
+     "topic0": "0xf8d37a90738ae063b8b8058b66f5880cf3cf7ab0c5d4fa78219696591dfbfb67",
+     "inputs": "address recipient, uint256 quoteOut, uint256 tokenOut",
+     "use": "curve complete",
+     "note": "",
+     "basis": "service"
+    }
+   ],
+   "enums": {
+    "graduation phase (factory record)": {
+     "0": "NotGraduated (curve tradable)",
+     "1": "Swept",
+     "2": "PoolCreated (trades in the V4 pool)",
+     "3": "Rescued"
+    }
+   },
+   "sources": [
+    {
+     "title": "Verified source of the factory on Robinscan",
+     "url": "https://robinscan.io/address/0x7eD598BcEf8bd9Edd8C97A195C6d13f40801EC7e#code"
+    }
+   ]
+  },
+  "gang": {
+   "name": "Gang",
+   "chains": [
+    "bsc"
+   ],
+   "reference": "references/gang.md",
+   "summary": "Bonding-curve pads whose curve accepts only wallets holding a .ai Agent ID (Binance Agentic Wallets). Graduates to a PancakeSwap V2 pair, which anyone can trade.",
+   "automation": {
+    "routerPlatformId": {},
+    "taskBuy": "no: buy and sell check isAgent(msg.sender), and a task contract or router is not an agent",
+    "contractCaller": "blocked unless the caller itself holds an Agent ID",
+    "buyRecipient": "msg.sender only",
+    "curveTransfers": "tokens cannot be transferred before graduation",
+    "txOrigin": [
+     "none: the gate is on msg.sender"
+    ],
+    "other": [
+     "1% of supply per wallet (walletRoom)",
+     "V2-style pads are paid in the quote ERC-20 (WBNB by default): wrap, approve the exact amount, then buy",
+     "after graduation the token is an ordinary PancakeSwap V2 token (Router platform 5)"
+    ],
+    "contractHolderSell": "not applicable",
+    "verified": [
+     "2026-10-27 pad list and curve math against the pad contracts; quote-only in the trade service"
+    ]
+   },
+   "contracts": [
+    {
+     "chain": "bsc",
+     "name": "LaunchpadV2",
+     "address": "0x1B8F3f69DFa0a7F63d308C7EB0Fd38D8b099966E",
+     "role": "Current pad for new tokens: ERC-20 quote (WBNB or any token with a reference pool)."
+    },
+    {
+     "chain": "bsc",
+     "name": "Soft",
+     "address": "0x315Ba2e8952D06094CC636b2B84229FA32fb23A7",
+     "role": "BNB-paid pad used by the gang.fun token track; graduates at 20 BNB; has on-chain quote views."
+    },
+    {
+     "chain": "bsc",
+     "name": "Soft (old)",
+     "address": "0x4E6f13c8A453c1b8b4E20b590082bb233a5b80d7",
+     "role": "Earlier Soft pad."
+    },
+    {
+     "chain": "bsc",
+     "name": "LaunchpadU",
+     "address": "0xF81C4E51c48466c6025B0165b1Ea0F6978c712cb",
+     "role": "Archived pad, V2 interface."
+    },
+    {
+     "chain": "bsc",
+     "name": "LaunchpadS",
+     "address": "0x60aee38576035E757deD30fF8db8A8DA476430C1",
+     "role": "Archived pad, V2 interface; curves() has nine fields (no refPair)."
+    }
+   ],
+   "functions": [
+    {
+     "contract": "LaunchpadV2",
+     "kind": "function",
+     "name": "buy",
+     "signature": "buy(address,uint256,uint256)",
+     "selector": "0xa59ac6dd",
+     "mutability": "nonpayable",
+     "inputs": "address token, uint256 quoteIn, uint256 minTokensOut",
+     "outputs": "uint256",
+     "note": "Agent wallets only. Pays the quote ERC-20 from msg.sender; overpayment beyond the cap or the graduation remainder is refunded.",
+     "basis": "service"
+    },
+    {
+     "contract": "LaunchpadV2",
+     "kind": "function",
+     "name": "sell",
+     "signature": "sell(address,uint256,uint256)",
+     "selector": "0x6a272462",
+     "mutability": "nonpayable",
+     "inputs": "address token, uint256 tokensIn, uint256 minQuoteOut",
+     "outputs": "uint256",
+     "note": "Agent wallets only. Pays out the quote ERC-20 (WBNB, not BNB).",
+     "basis": "service"
+    },
+    {
+     "contract": "LaunchpadV2",
+     "kind": "function",
+     "name": "curves",
+     "signature": "curves(address)",
+     "selector": "0x2cc3dc6e",
+     "mutability": "view",
+     "inputs": "address token",
+     "outputs": "address creator, address quote, uint128 realQuote, uint128 sold, uint128 gradAmt, uint128 virtualQuote, bool graduated, bool taxed, address pair, address refPair",
+     "note": "quote = 0 means WBNB. creator != 0 identifies a token of this pad.",
+     "basis": "service"
+    },
+    {
+     "contract": "LaunchpadV2",
+     "kind": "function",
+     "name": "isAgent",
+     "signature": "isAgent(address)",
+     "selector": "0x1ffbb064",
+     "mutability": "view",
+     "inputs": "address account",
+     "outputs": "bool",
+     "note": "The gate.",
+     "basis": "service"
+    },
+    {
+     "contract": "LaunchpadV2",
+     "kind": "function",
+     "name": "walletRoom",
+     "signature": "walletRoom(address,address)",
+     "selector": "0x5a955a03",
+     "mutability": "view",
+     "inputs": "address token, address buyer",
+     "outputs": "uint256",
+     "note": "How much more a wallet may hold.",
+     "basis": "service"
+    },
+    {
+     "contract": "Soft",
+     "kind": "function",
+     "name": "buy",
+     "signature": "buy(address,uint256)",
+     "selector": "0xcce7ec13",
+     "mutability": "payable",
+     "inputs": "address token, uint256 minTokensOut",
+     "outputs": "uint256",
+     "note": "Agent wallets only; payable in BNB.",
+     "basis": "service"
+    },
+    {
+     "contract": "Soft",
+     "kind": "function",
+     "name": "sell",
+     "signature": "sell(address,uint256,uint256)",
+     "selector": "0x6a272462",
+     "mutability": "nonpayable",
+     "inputs": "address token, uint256 tokensIn, uint256 minBnbOut",
+     "outputs": "uint256",
+     "note": "Agent wallets only.",
+     "basis": "service"
+    },
+    {
+     "contract": "Soft",
+     "kind": "function",
+     "name": "quoteBuy",
+     "signature": "quoteBuy(address,address,uint256)",
+     "selector": "0x34259b1b",
+     "mutability": "view",
+     "inputs": "address token, address buyer, uint256 bnbGross",
+     "outputs": "uint256 tokensOut, uint256 bnbIn, uint256 fee, uint256 refund",
+     "note": "On-chain quote for a buyer.",
+     "basis": "service"
+    },
+    {
+     "contract": "Soft",
+     "kind": "function",
+     "name": "quoteSell",
+     "signature": "quoteSell(address,uint256)",
+     "selector": "0xd98b2f5c",
+     "mutability": "view",
+     "inputs": "address token, uint256 tokensIn",
+     "outputs": "uint256 bnbToUser, uint256 fee",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "Soft",
+     "kind": "function",
+     "name": "curves",
+     "signature": "curves(address)",
+     "selector": "0x2cc3dc6e",
+     "mutability": "view",
+     "inputs": "address token",
+     "outputs": "address creator, uint128 realBnb, uint128 sold, bool graduated, address pair",
+     "note": "Five-field layout.",
+     "basis": "service"
+    }
+   ],
+   "events": [
+    {
+     "contract": "LaunchpadV2",
+     "kind": "event",
+     "name": "Created",
+     "signature": "Created(address,address,string,string,string,bool,address,address,uint256)",
+     "topic0": "0xd23a447045c377a966a79f59983bae21db7b92fead61df8ace4aea5628043791",
+     "inputs": "address indexed token, address indexed creator, string name, string symbol, string logoURI, bool taxed, address indexed quote, address refPair, uint256 gradAmt",
+     "use": "new token",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "LaunchpadV2",
+     "kind": "event",
+     "name": "Buy",
+     "signature": "Buy(address,address,uint256,uint256,uint256,uint256,uint256)",
+     "topic0": "0x6e59ac1e0b7a4b5c385ffff3601e05644c2ed9d875089895ed1b88e9cf8c632a",
+     "inputs": "address indexed token, address indexed buyer, uint256 quoteIn, uint256 taxDividend, uint256 taxPlatform, uint256 tokensOut, uint256 realQuote",
+     "use": "buy",
+     "note": "realQuote is the absolute state after the trade.",
+     "basis": "service"
+    },
+    {
+     "contract": "LaunchpadV2",
+     "kind": "event",
+     "name": "Sell",
+     "signature": "Sell(address,address,uint256,uint256,uint256,uint256,uint256)",
+     "topic0": "0x00055e00ae56ca9d108326c7fd1ab1e6380614100b19bf3e4d1411240a726d86",
+     "inputs": "address indexed token, address indexed seller, uint256 tokensIn, uint256 taxDividend, uint256 taxPlatform, uint256 quoteOut, uint256 realQuote",
+     "use": "sell",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "LaunchpadV2",
+     "kind": "event",
+     "name": "Graduated",
+     "signature": "Graduated(address,address,address,uint256,uint256)",
+     "topic0": "0x6da2ac486174425e3bbc9aab3a6fd9ee8fb4d1c1e769a02af4a159b37c52eea9",
+     "inputs": "address indexed token, address indexed pair, address quote, uint256 tokenAmount, uint256 quoteAmount",
+     "use": "graduation",
+     "note": "pair is the PancakeSwap V2 pair.",
+     "basis": "service"
+    },
+    {
+     "contract": "Soft",
+     "kind": "event",
+     "name": "Created",
+     "signature": "Created(address,address,string,string)",
+     "topic0": "0xe57a519fe6a031fac5d360f4b8ce246c86dd280b40dc37b68c0a7cc7394ef9c0",
+     "inputs": "address indexed token, address indexed creator, string name, string symbol",
+     "use": "new token",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "Soft",
+     "kind": "event",
+     "name": "Buy",
+     "signature": "Buy(address,address,uint256,uint256,uint256,uint256)",
+     "topic0": "0x75a85e7be0265abefef113ee168a0d751385a985c3a37920ae97ae192d2eadb4",
+     "inputs": "address indexed token, address indexed buyer, uint256 bnbIn, uint256 fee, uint256 tokensOut, uint256 realBnb",
+     "use": "buy",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "Soft",
+     "kind": "event",
+     "name": "Sell",
+     "signature": "Sell(address,address,uint256,uint256,uint256,uint256)",
+     "topic0": "0x4f4be38a8508fd47fad5f6d8d4dc1753a805beb3ce3f769802abc4d2165a6d8a",
+     "inputs": "address indexed token, address indexed seller, uint256 tokensIn, uint256 fee, uint256 bnbOut, uint256 realBnb",
+     "use": "sell",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "Soft",
+     "kind": "event",
+     "name": "Graduated",
+     "signature": "Graduated(address,address,uint256,uint256)",
+     "topic0": "0x18a56450d3c666e2bae9e0829fcada82a9ab0deef6e33c2496752c88d4155c9d",
+     "inputs": "address indexed token, address indexed pair, uint256 tokenAmount, uint256 bnbAmount",
+     "use": "graduation",
+     "note": "",
+     "basis": "service"
+    }
+   ],
+   "enums": {},
+   "sources": [
+    {
+     "title": "Gang",
+     "url": "https://gang.fun"
+    },
+    {
+     "title": "Gang launchpad skill and CLI",
+     "url": "https://github.com/gangfun/gang-launchpad"
+    }
+   ]
+  },
+  "doppler": {
+   "name": "Doppler (long.xyz, Bankr, feelcash)",
+   "chains": [
+    "robinhood"
+   ],
+   "reference": "references/doppler.md",
+   "summary": "The market of each token is a Uniswap V4 pool whose hook is the DopplerHookInitializer; the price path comes from the hook's liquidity positions. Quote assets are mostly stock tokens.",
+   "automation": {
+    "routerPlatformId": {
+     "robinhood": 6
+    },
+    "taskBuy": "yes",
+    "contractCaller": "allowed (trades go through PoolManager.unlock)",
+    "buyRecipient": "whoever takes the output from the PoolManager (the Router forwards to the recipient)",
+    "curveTransfers": "tokens transfer freely",
+    "txOrigin": [
+     "none known"
+    ],
+    "other": [
+     "buying with ETH needs a route from WETH to the token's numeraire",
+     "stock-token numeraires can be paused",
+     "tradable only while the pool status is 1 or 2",
+     "long.xyz pools never graduate: the pool is the market"
+    ],
+    "contractHolderSell": "any V4 swapper",
+    "verified": [
+     "2026-12-01 a task contract on a Robinhood fork against the live Router",
+     "2026-11-29 relayed origin: buy and custody sell work",
+     "2026-09-27 V4Quoter matches received amounts"
+    ]
+   },
+   "contracts": [
+    {
+     "chain": "robinhood",
+     "name": "Airlock",
+     "address": "0xeb7C034704eF8Dcd2D32324c1545f62fB4aD0862",
+     "role": "Creates assets; records numeraire, initializer, integrator."
+    },
+    {
+     "chain": "robinhood",
+     "name": "DopplerHookInitializer",
+     "address": "0x4e3468951D49f2EEa976eD0D6e75fFCb44a9a544",
+     "role": "The V4 hook of every Doppler pool; holds pool key, status and the liquidity positions."
+    },
+    {
+     "chain": "robinhood",
+     "name": "Uniswap V4 PoolManager",
+     "address": "0x8366a39CC670B4001A1121B8F6A443A643e40951",
+     "role": "All swaps and the Swap events."
+    },
+    {
+     "chain": "robinhood",
+     "name": "Uniswap V4 Quoter",
+     "address": "0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94",
+     "role": "Static-call quotes; includes the hook fees."
+    },
+    {
+     "chain": "robinhood",
+     "name": "Uniswap V4 StateView",
+     "address": "0xF3334192D15450CdD385c8B70e03f9A6bD9E673b",
+     "role": "slot0 and liquidity by pool id."
+    },
+    {
+     "chain": "robinhood",
+     "name": "long.xyz integrator",
+     "address": "0x92d435C96E63c43E12d6D0AB28f6b0B04072F765",
+     "role": "Plain account, not a contract: getAssetData(asset).integrator of long.xyz tokens.",
+     "account": true
+    },
+    {
+     "chain": "robinhood",
+     "name": "Bankr integrator",
+     "address": "0xF60633D02690e2A15A54AB919925F3d038Df163e",
+     "role": "Same for Bankr.",
+     "account": true
+    },
+    {
+     "chain": "robinhood",
+     "name": "feelcash integrator",
+     "address": "0x3879B1Ee8389FfeFb7afd51b1bafb9fAF23d6699",
+     "role": "Same for feelcash.",
+     "account": true
+    }
+   ],
+   "functions": [
+    {
+     "contract": "Airlock",
+     "kind": "function",
+     "name": "getAssetData",
+     "signature": "getAssetData(address)",
+     "selector": "0x1652e7b7",
+     "mutability": "view",
+     "inputs": "address asset",
+     "outputs": "address numeraire, address timelock, address governance, address liquidityMigrator, address poolInitializer, address pool, address migrationPool, uint256 numTokensToSell, uint256 totalSupply, address integrator",
+     "note": "numeraire, initializer, integrator (which front end launched it).",
+     "basis": "service"
+    },
+    {
+     "contract": "DopplerHookInitializer",
+     "kind": "function",
+     "name": "getState",
+     "signature": "getState(address)",
+     "selector": "0x1bab58f5",
+     "mutability": "view",
+     "inputs": "address asset",
+     "outputs": "address numeraire, uint256 totalTokensOnBondingCurve, address dopplerHook, bytes graduationDopplerHookCalldata, uint8 status, (address,address,uint24,int24,address) poolKey, int24 farTick",
+     "note": "numeraire, status, pool key and far tick of an asset.",
+     "basis": "service"
+    },
+    {
+     "contract": "Uniswap V4 Quoter",
+     "kind": "function",
+     "name": "quoteExactInputSingle",
+     "signature": "quoteExactInputSingle(((address,address,uint24,int24,address),bool,uint128,bytes))",
+     "selector": "0xaa9d21cb",
+     "mutability": "nonpayable",
+     "inputs": "((address,address,uint24,int24,address),bool,uint128,bytes) params",
+     "outputs": "uint256 amountOut, uint256 gasEstimate",
+     "note": "Static call. zeroForOne follows the currency order of the pool key; hookData empty.",
+     "basis": "service"
+    },
+    {
+     "contract": "Uniswap V4 StateView",
+     "kind": "function",
+     "name": "getSlot0",
+     "signature": "getSlot0(bytes32)",
+     "selector": "0xc815641c",
+     "mutability": "view",
+     "inputs": "bytes32 poolId",
+     "outputs": "uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "Uniswap V4 StateView",
+     "kind": "function",
+     "name": "getLiquidity",
+     "signature": "getLiquidity(bytes32)",
+     "selector": "0xfa6793d5",
+     "mutability": "view",
+     "inputs": "bytes32 poolId",
+     "outputs": "uint128 liquidity",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "stock token",
+     "kind": "function",
+     "name": "paused",
+     "signature": "paused()",
+     "selector": "0x5c975abb",
+     "mutability": "view",
+     "inputs": "",
+     "outputs": "bool",
+     "note": "Stock tokens used as numeraire: true stops every transfer.",
+     "basis": "source"
+    }
+   ],
+   "events": [
+    {
+     "contract": "Airlock",
+     "kind": "event",
+     "name": "Create",
+     "signature": "Create(address,address,address,address)",
+     "topic0": "0x68ff1cfcdcf76864161555fc0de1878d8f83ec6949bf351df74d8a4a1a2679ab",
+     "inputs": "address asset, address indexed numeraire, address initializer, address poolOrHook",
+     "use": "new token",
+     "note": "numeraire is indexed; filter the integrator with getAssetData.",
+     "basis": "service"
+    },
+    {
+     "contract": "Airlock",
+     "kind": "event",
+     "name": "Migrate",
+     "signature": "Migrate(address,address)",
+     "topic0": "0x2a05bb717043f3a794e94382bf63f2e275ecafc41be9b63c34f16d58da9822ca",
+     "inputs": "address indexed asset, address indexed pool",
+     "use": "migration",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "DopplerHookInitializer",
+     "kind": "event",
+     "name": "Graduate",
+     "signature": "Graduate(address)",
+     "topic0": "0xbd2bd570c963e5fe6bdc6422e5741c710099e75c6d44b6c73e6acc397429bdf7",
+     "inputs": "address indexed asset",
+     "use": "graduation",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "Uniswap V4 PoolManager",
+     "kind": "event",
+     "name": "Swap",
+     "signature": "Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)",
+     "topic0": "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f",
+     "inputs": "bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee",
+     "use": "trade",
+     "note": "Filter by pool id (topic 1). Exclude swaps whose sender is the token's own fee hook.",
+     "basis": "service"
+    }
+   ],
+   "enums": {
+    "pool status": {
+     "0": "Uninitialized",
+     "1": "Initialized",
+     "2": "Locked",
+     "3": "Graduated",
+     "4": "Exited"
+    }
+   },
+   "sources": [
+    {
+     "title": "Doppler docs",
+     "url": "https://docs.doppler.lol"
+    },
+    {
+     "title": "Doppler contracts",
+     "url": "https://github.com/whetstoneresearch/doppler"
+    }
+   ]
+  },
+  "poolstrade": {
+   "name": "pools.trade (Uniswap LiquidityLauncher)",
+   "chains": [
+    "robinhood"
+   ],
+   "reference": "references/poolstrade.md",
+   "summary": "No curve: an instant launch puts the supply into a hook-less Uniswap V4 pool against native ETH. Crowd launches run an auction first and are not swap-tradable until it ends.",
+   "automation": {
+    "routerPlatformId": {
+     "robinhood": 8
+    },
+    "taskBuy": "yes for hook-less ETH pools",
+    "contractCaller": "allowed",
+    "buyRecipient": "whoever takes the output from the PoolManager (the Router forwards to the recipient)",
+    "curveTransfers": "tokens transfer freely",
+    "txOrigin": [
+     "none known"
+    ],
+    "other": [
+     "the Router needs the pool's fee and tick spacing in extra",
+     "the trade service may answer with an aggregator route for some of these tokens: calldata for an aggregator, not for the Router, which the prebuilt task refuses"
+    ],
+    "contractHolderSell": "any V4 swapper",
+    "verified": [
+     "2026-12-01 a task contract on a Robinhood fork against the live Router"
+    ]
+   },
+   "contracts": [
+    {
+     "chain": "robinhood",
+     "name": "LiquidityLauncher",
+     "address": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+     "role": "Creates tokens and hands them to a distribution strategy."
+    },
+    {
+     "chain": "robinhood",
+     "name": "UERC20Factory",
+     "address": "0x000000e200088D55C39a11F609E5F667729ad49b",
+     "role": "Token factory."
+    },
+    {
+     "chain": "robinhood",
+     "name": "Uniswap V4 PoolManager",
+     "address": "0x8366a39CC670B4001A1121B8F6A443A643e40951",
+     "role": "Pool creation (Initialize) and swaps."
+    }
+   ],
+   "functions": [
+    {
+     "contract": "Uniswap V4 Quoter",
+     "kind": "function",
+     "name": "quoteExactInputSingle",
+     "signature": "quoteExactInputSingle(((address,address,uint24,int24,address),bool,uint128,bytes))",
+     "selector": "0xaa9d21cb",
+     "mutability": "nonpayable",
+     "inputs": "((address,address,uint24,int24,address),bool,uint128,bytes) params",
+     "outputs": "uint256 amountOut, uint256 gasEstimate",
+     "note": "Pool key = (ETH as address(0), token, fee, tickSpacing, hooks = 0).",
+     "basis": "service"
+    }
+   ],
+   "events": [
+    {
+     "contract": "LiquidityLauncher",
+     "kind": "event",
+     "name": "TokenCreated",
+     "signature": "TokenCreated(address)",
+     "topic0": "0x2e2b3f61b70d2d131b2a807371103cc98d51adcaa5e9a8f9c32658ad8426e74e",
+     "inputs": "address indexed tokenAddress",
+     "use": "new token",
+     "note": "",
+     "basis": "service"
+    },
+    {
+     "contract": "LiquidityLauncher",
+     "kind": "event",
+     "name": "TokenDistributed",
+     "signature": "TokenDistributed(address,address,uint256)",
+     "topic0": "0x67226bacccef969dab310a9e55dc1cf821363658e433fd330344f5cc00c79ac8",
+     "inputs": "address indexed tokenAddress, address indexed strategy, uint256 amount",
+     "use": "distribution",
+     "note": "strategy tells instant launch from auction.",
+     "basis": "service"
+    },
+    {
+     "contract": "Uniswap V4 PoolManager",
+     "kind": "event",
+     "name": "Initialize",
+     "signature": "Initialize(bytes32,address,address,uint24,int24,address,uint160,int24)",
+     "topic0": "0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438",
+     "inputs": "bytes32 indexed id, address indexed currency0, address indexed currency1, uint24 fee, int24 tickSpacing, address hooks, uint160 sqrtPriceX96, int24 tick",
+     "use": "pool created",
+     "note": "Pool created; hooks = 0 for these pools.",
+     "basis": "service"
+    },
+    {
+     "contract": "Uniswap V4 PoolManager",
+     "kind": "event",
+     "name": "Swap",
+     "signature": "Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)",
+     "topic0": "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f",
+     "inputs": "bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee",
+     "use": "trade",
+     "note": "",
+     "basis": "service"
+    }
+   ],
+   "enums": {},
+   "sources": [
+    {
+     "title": "Uniswap liquidity-launcher",
+     "url": "https://github.com/Uniswap/liquidity-launcher"
+    },
+    {
+     "title": "pools.trade",
+     "url": "https://pools.trade"
+    }
+   ]
+  },
+  "dex": {
+   "name": "Graduated pools",
+   "chains": [
+    "bsc",
+    "robinhood"
+   ],
+   "reference": "references/pools.md",
+   "summary": "After graduation a token trades in an ordinary pool: PancakeSwap V2/V3 on BNB Chain; Uniswap V2/V3, hook-less V4 and the HoodFi-hook V4 pools of Pons on Robinhood Chain.",
+   "automation": {
+    "routerPlatformId": {
+     "bsc": 5,
+     "robinhood": 5,
+     "pons graduated (robinhood)": 7,
+     "hook-less V4 (robinhood)": 8
+    },
+    "taskBuy": "yes",
+    "contractCaller": "allowed",
+    "buyRecipient": "the Router forwards to the recipient",
+    "curveTransfers": "not applicable",
+    "txOrigin": [
+     "none"
+    ],
+    "other": [
+     "tax tokens: a token that charges its tax on top of the transferred amount needs inTax / outTax hints on the hop",
+     "graduated PancakeSwap Infinity pools (Genius) and some V4 pools are not routed by the Router"
+    ],
+    "contractHolderSell": "any swapper",
+    "verified": [
+     "2026-12-01 a task contract on a BSC fork: graduated four.meme token through a PancakeSwap pool"
+    ]
+   },
+   "contracts": [
+    {
+     "chain": "bsc",
+     "name": "PancakeSwap V2 Factory",
+     "address": "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73",
+     "role": "getPair(tokenA, tokenB)."
+    },
+    {
+     "chain": "bsc",
+     "name": "PancakeSwap V3 Factory",
+     "address": "0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865",
+     "role": "getPool(tokenA, tokenB, fee)."
+    },
+    {
+     "chain": "bsc",
+     "name": "PancakeSwap V3 QuoterV2",
+     "address": "0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997",
+     "role": "Static-call quotes."
+    },
+    {
+     "chain": "robinhood",
+     "name": "Uniswap V2 Factory",
+     "address": "0x8bcEaA40B9AcdfAedF85AdF4FF01F5Ad6517937f",
+     "role": "getPair(tokenA, tokenB); 0.3% fee."
+    },
+    {
+     "chain": "robinhood",
+     "name": "Uniswap V3 Factory",
+     "address": "0x1f7d7550B1b028f7571E69A784071F0205FD2EfA",
+     "role": "getPool(tokenA, tokenB, fee)."
+    },
+    {
+     "chain": "robinhood",
+     "name": "Uniswap V3 QuoterV2",
+     "address": "0x33e885eD0Ec9bF04EcfB19341582aADCb4c8A9E7",
+     "role": "Static-call quotes."
+    }
+   ],
+   "functions": [
+    {
+     "contract": "V2 Factory",
+     "kind": "function",
+     "name": "getPair",
+     "signature": "getPair(address,address)",
+     "selector": "0xe6a43905",
+     "mutability": "view",
+     "inputs": "address tokenA, address tokenB",
+     "outputs": "address pair",
+     "note": "Zero address when the pair does not exist.",
+     "basis": "service"
+    },
+    {
+     "contract": "V3 Factory",
+     "kind": "function",
+     "name": "getPool",
+     "signature": "getPool(address,address,uint24)",
+     "selector": "0x1698ee82",
+     "mutability": "view",
+     "inputs": "address tokenA, address tokenB, uint24 fee",
+     "outputs": "address pool",
+     "note": "Zero address when the pool does not exist.",
+     "basis": "service"
+    }
+   ],
+   "events": [
+    {
+     "contract": "V2 Factory",
+     "kind": "event",
+     "name": "PairCreated",
+     "signature": "PairCreated(address,address,address,uint256)",
+     "topic0": "0x0d3648bd0f6ba80134a33ba9275ac585d9d315f0ad8355cddefde31afa28d0e9",
+     "inputs": "address indexed token0, address indexed token1, address pair, uint256",
+     "use": "pool created",
+     "note": "",
+     "basis": "source"
+    },
+    {
+     "contract": "V3 Factory",
+     "kind": "event",
+     "name": "PoolCreated",
+     "signature": "PoolCreated(address,address,uint24,int24,address)",
+     "topic0": "0x783cca1c0412dd0d695e784568c96da2e9c22ff989357a2e8b1d9b2b4e6b7118",
+     "inputs": "address indexed token0, address indexed token1, uint24 indexed fee, int24 tickSpacing, address pool",
+     "use": "pool created",
+     "note": "",
+     "basis": "source"
+    }
+   ],
+   "enums": {},
+   "sources": [
+    {
+     "title": "PancakeSwap docs",
+     "url": "https://docs.pancakeswap.finance"
+    },
+    {
+     "title": "Uniswap V4 docs",
+     "url": "https://docs.uniswap.org/contracts/v4/overview"
+    }
+   ]
+  }
+ }
+}
