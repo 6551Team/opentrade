@@ -1,16 +1,16 @@
 ---
 name: opentrade-cex
-description: "Use for centralized exchange trading and account queries: CEX spot/futures orders, open/closed orders, balances, spot assets, futures/perpetual positions, leverage, margin mode, position mode, funding rates, order book, tickers, K-lines, open interest, gamma exposure, large liquidation aggregates, account summary, and trade/position history. Trigger on buy/sell on CEX, long/short, open or close position, set leverage, cancel order, show open orders, show holdings, query positions, CEX balance, gamma exposure, option gamma, GEX, liquidations, 查询持仓, 查询订单, 当前订单, 历史订单, 交易历史, 成交记录. For user-specific holdings, positions, orders, closed orders, or trade history, query CEX first; fall back to DEX/on-chain skills only if CEX has no relevant data or the user explicitly asks for wallet/DEX/on-chain data. Do not use for DEX swaps, token search, custodial wallet management, or transaction broadcasting."
+description: "Use for centralized exchange trading and account queries: CEX spot/futures orders, open/closed orders, balances, spot assets, futures/perpetual positions, leverage, margin mode, position mode, funding rates, order book, tickers, K-lines, open interest, gamma exposure, large liquidation aggregates, account summary, and trade/position history. Trigger on buy/sell on CEX, long/short, open or close position, set leverage, set margin mode, cross/isolated margin, 全仓, 逐仓, 保证金模式, cancel order, show open orders, show holdings, query positions, CEX balance, gamma exposure, option gamma, GEX, liquidations, 查询持仓, 查询订单, 当前订单, 历史订单, 交易历史, 成交记录. For user-specific holdings, positions, orders, closed orders, or trade history, query CEX first; fall back to DEX/on-chain skills only if CEX has no relevant data or the user explicitly asks for wallet/DEX/on-chain data. Do not use for DEX swaps, token search, custodial wallet management, or transaction broadcasting."
 license: MIT
 metadata:
   author: 6551
-  version: "1.1.0"
+  version: "1.2.0"
   homepage: "https://www.newsliquid.com"
 ---
 
 # OpenTrade CEX Trading
 
-41 API endpoints for centralized exchange trading — market data, public metadata, account management, spot & futures orders, positions, and leverage.
+42 API endpoints for centralized exchange trading — market data, public metadata, account management, spot & futures orders, positions, leverage, and margin mode.
 
 > **IMPORTANT**: This is a **CEX (centralized exchange)** trading skill. All trades are executed server-side with built-in risk controls — no private key management or transaction signing required.
 >
@@ -263,7 +263,8 @@ curl -s -X POST "$BASE_URL/open/trader/newsliquid/v1/positions/close" \
 | 35 | `/open/trader/newsliquid/v1/leverage` | GET | No | Get available leverage tiers |
 | 36 | `/open/trader/newsliquid/v1/leverage/current` | GET | No | Get current leverage setting |
 | 37 | `/open/trader/newsliquid/v1/leverage/current` | PUT | Yes | Set leverage multiplier |
-| 38 | `/open/trader/newsliquid/v1/margin/mode` | GET | No | Get margin mode |
+| 38 | `/open/trader/newsliquid/v1/margin/mode` | GET | No | Get margin mode (cross/isolated) |
+| 42 | `/open/trader/newsliquid/v1/margin/mode` | PUT | No | Set margin mode (cross/isolated) |
 | 39 | `/open/trader/newsliquid/v1/position/mode` | GET | No | Get position mode (one-way/hedge) |
 | 40 | `/open/trader/newsliquid/v1/position/mode` | PUT | No | Set position mode |
 
@@ -1407,6 +1408,7 @@ curl -s -X POST "$BASE_URL/open/trader/newsliquid/v1/orders" \
 | `price` | Float | Conditional | Limit price, required for `limit`, `stop_limit`, `take_profit_limit` |
 | `triggerPrice` | Float | Conditional | Trigger price, required for `stop_market`, `stop_limit`, `take_profit_market`, `take_profit_limit` |
 | `hedged` | Boolean | **Yes** | **Hedge mode (REQUIRED) - MUST be obtained from `GET /position/mode` if unknown. Using incorrect value may cause order rejection.** |
+| `marginMode` | String | No | **OKX futures/swap only**: `cross` or `isolated` for this order (and its attached TP/SL). Omit for default cross. Does not switch the symbol's margin mode. Sending it for other exchanges or OKX spot returns a validation error. |
 | `stopLossPrice` | Float | No | Attached stop-loss trigger price |
 | `takeProfitPrice` | Float | No | Attached take-profit trigger price |
 
@@ -1738,6 +1740,7 @@ curl -s -X POST "$BASE_URL/open/trader/newsliquid/v1/positions/close" \
 | `quantity` | Float | **Yes** | **Close quantity (REQUIRED). Must be greater than 0. Use the actual position size from `GET /positions` to close the full position.** |
 | `hedged` | Boolean | **Yes** | **Hedge mode (REQUIRED). If unknown, get `data.hedged` from `GET /position/mode`.** |
 | `price` | Float | No | Market price for Hyperliquid |
+| `marginMode` | String | No | **OKX only**: `cross` or `isolated`. Must match the position's `marginMode` from `GET /positions`. |
 
 **Response:** Same `OrderResponse` structure as Place Order.
 
@@ -1903,6 +1906,7 @@ curl -s -X PUT "$BASE_URL/open/trader/newsliquid/v1/leverage/current" \
 | `exchangeId` | String | Yes | Exchange ID |
 | `symbol` | String | Yes | Trading pair |
 | `leverage` | Integer | Yes | Leverage multiplier (min: 1) |
+| `marginMode` | String | No | **OKX only**: `cross` or `isolated`. Selects which margin mode's leverage to update. In isolated + hedge mode, the long and short sides are updated separately. If one side fails, the request returns an error and a side that already succeeded is not rolled back. |
 
 **Response:**
 ```json
@@ -1946,6 +1950,53 @@ curl -s "$BASE_URL/open/trader/newsliquid/v1/margin/mode?symbol=BTC/USDT:USDT&ex
   "usage": {"cost": 1, "quota": 99}
 }
 ```
+
+> Use this endpoint to check the symbol-level margin mode before switching it, or when the user asks whether a contract is on cross or isolated margin. Margin mode only applies to futures/swap symbols such as `BTC/USDT:USDT`; spot symbols return a validation error.
+>
+> **Binance Portfolio Margin (unified) accounts** always return `cross`.
+
+---
+
+### 42. Set Margin Mode
+
+将指定合约交易对切换为全仓（`cross`）或逐仓（`isolated`）。
+
+```bash
+curl -s -X PUT "$BASE_URL/open/trader/newsliquid/v1/margin/mode" \
+  -H "$AUTH_HEADER" -H "$TWO_FACTOR_HEADER" -H "Content-Type: application/json" \
+  -d '{"exchangeId":"binance","symbol":"BTC/USDT:USDT","marginMode":"isolated"}'
+```
+
+**Parameters (body):**
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `exchangeId` | String | Yes | Exchange ID: `binance`, `bybit`, `okx`, `hyperliquid`, `aster` |
+| `symbol` | String | Yes | Futures/swap trading pair (e.g., `BTC/USDT:USDT`). Spot symbols are rejected |
+| `marginMode` | String | Yes | `cross` (全仓) or `isolated` (逐仓) |
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "updated": true,
+    "marginMode": "isolated"
+  },
+  "usage": {"cost": 1, "quota": 99}
+}
+```
+
+**Behavior notes:**
+- If the symbol is already in the requested mode, the call succeeds without changing anything.
+- Bybit, OKX and Hyperliquid need a leverage value to switch modes. The backend reuses the symbol's current leverage, so leverage does not change.
+- Binance Portfolio Margin (unified) accounts only support `cross`. Requesting `isolated` returns a validation error.
+- Exchanges may reject the switch while the symbol has an open position or open orders. Show the exchange error to the user and suggest closing the position or cancelling the orders first.
+- **OKX** also accepts `marginMode` on each request (`POST /orders`, `POST /positions/close`, `PUT /leverage/current`). On OKX, you can choose cross or isolated for a single order without switching the symbol.
+- This changes account configuration on the exchange. Confirm the target mode with the user before calling it.
+
+**Display to user:**
+- "Margin mode updated! BTC/USDT:USDT → Isolated"
 
 ---
 
@@ -2168,6 +2219,7 @@ Only start directly with DEX/on-chain tools when the user explicitly says "on-ch
 | Close a position | `POST /positions/close` |
 | Set leverage | `PUT /leverage/current` |
 | Check leverage / margin | `GET /leverage/current`, `GET /margin/mode` |
+| Switch cross / isolated margin (全仓/逐仓) | `GET /margin/mode` → `PUT /margin/mode` |
 | View trade history | `GET /trades/history` |
 
 ### Step 2: Collect Parameters
@@ -2200,6 +2252,7 @@ Only start directly with DEX/on-chain tools when the user explicitly says "on-ch
 | Position opened | 1. Monitor with ticker 2. Set stop-loss order 3. Close position |
 | Position closed | 1. Check realized P&L in trade history 2. Check updated balance |
 | Set leverage | 1. Place an order 2. Check position limits |
+| Set margin mode | 1. Check current leverage 2. Place an order |
 
 Present conversationally — never expose endpoint paths to the user.
 
